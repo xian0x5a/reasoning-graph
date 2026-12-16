@@ -19,7 +19,7 @@
       "id": "A1",
       "type": "hypothesis",
       "text": "The panes are Braille cells",
-      "score": 3
+      "prior": 0.5
     },
     {
       "id": "T1",
@@ -31,7 +31,7 @@
       "type": "observation",
       "text": "Braille decode reads TWOSIGNS and the URL returns 200",
       "source": "probe",
-      "score": 5
+      "prior": 0.95
     },
     {
       "id": "CS1",
@@ -53,7 +53,7 @@
       "id": "A2",
       "type": "hypothesis",
       "text": "The waveform encodes 5-bit characters",
-      "score": 3
+      "prior": 0.5
     },
     {
       "id": "T2",
@@ -72,7 +72,7 @@
       "from": "E1",
       "to": "A1",
       "type": "supports",
-      "score": 3
+      "likelihood_ratio": 2
     },
     {
       "from": "A1",
@@ -104,7 +104,7 @@
       "from": "E3",
       "to": "A2",
       "type": "supports",
-      "score": 2
+      "likelihood_ratio": 1.5
     },
     {
       "from": "A2",

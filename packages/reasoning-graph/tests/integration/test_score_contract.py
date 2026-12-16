@@ -1,6 +1,7 @@
-"""One optional 1-5 `score` is the only authored number on claims and evidence edges."""
+"""Direct `prior` probabilities on claims and `likelihood_ratio` on evidence edges."""
 
 import json
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -22,13 +23,16 @@ from reasoning_graph.schema_validation import patch_schema_errors, standalone_sc
 from reasoning_graph.validation import validate_state
 
 
-REMOVED_NODE_FIELDS = ("prior", "confidence", "probability", "posterior")
-REMOVED_EDGE_FIELDS = {"likelihood": {"if_target_true": 0.8, "if_target_false": 0.2}, "likelihood_ratio": 2}
+REMOVED_NODE_FIELDS = ("score", "confidence", "probability", "posterior")
+REMOVED_EDGE_FIELDS = {"score": 3, "likelihood": {"if_target_true": 0.8, "if_target_false": 0.2}}
 
 CLAIM_TYPES = ("hypothesis", "observation")
-SCORE_FREE_TYPES = ("goal", "constraint", "test")
+PRIOR_FREE_TYPES = ("goal", "constraint", "test")
 EVIDENCE_EDGE_TYPES = ("contradicts", "supports")
-INVALID_SCORES = [0, 6, -1, 2.5, True, "3", None]
+INVALID_PRIORS_JSON = [0, 0.0, 1, 1.0, -0.5, 1.5, True, False, "0.5", None]
+INVALID_PRIORS_NONFINITE = [float("nan"), float("inf"), float("-inf")]
+INVALID_SUPPORTS_LR_JSON = [0, -2, 0.5, 1, 1.0, True, False, "2", None]
+INVALID_CONTRADICTS_LR_JSON = [0, -0.5, 1, 1.0, 2, True, False, "0.5", None]
 
 
 def build_node(node_type: str, **extra: object) -> dict:
@@ -41,9 +45,8 @@ def state_with(node_type: str, **extra: object) -> dict:
     return {"nodes": [build_node(node_type, **extra)], "edges": []}
 
 
-def score_errors(state: dict) -> list[str]:
-    # Only score errors matter here.
-    return [error for error in validate_state(state).errors if "score" in error]
+def prior_errors(state: dict) -> list[str]:
+    return [error for error in validate_state(state).errors if "prior" in error]
 
 
 def evidence_state(edge_type: str = "supports", **extra: object) -> dict:
@@ -56,54 +59,99 @@ def evidence_state(edge_type: str = "supports", **extra: object) -> dict:
     }
 
 
-@pytest.mark.parametrize("score", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("prior", [1e-12, 0.001, 0.5, 0.95, 0.999999])
 @pytest.mark.parametrize("node_type", CLAIM_TYPES)
-def test_claims_accept_a_score_from_one_to_five(node_type, score):
-    assert not state_schema_errors(state_with(node_type, score=score))
-    assert not patch_schema_errors({"nodes": [build_node(node_type, score=score)]})
-    assert not score_errors(state_with(node_type, score=score))
+def test_claims_accept_a_prior_in_open_unit_interval(node_type, prior):
+    assert not state_schema_errors(state_with(node_type, prior=prior))
+    assert not patch_schema_errors({"nodes": [build_node(node_type, prior=prior)]})
+    assert not prior_errors(state_with(node_type, prior=prior))
 
 
 @pytest.mark.parametrize("node_type", CLAIM_TYPES)
-def test_claims_need_no_score(node_type):
+def test_claims_need_no_prior(node_type):
     assert not patch_schema_errors({"nodes": [build_node(node_type)]})
-    assert not score_errors(state_with(node_type))
+    assert not prior_errors(state_with(node_type))
 
 
-@pytest.mark.parametrize("node_type", SCORE_FREE_TYPES)
-def test_score_free_types_reject_a_score(node_type):
-    assert state_schema_errors(state_with(node_type, score=3))
-    assert any("score is only valid on" in error for error in score_errors(state_with(node_type, score=3)))
+@pytest.mark.parametrize("node_type", PRIOR_FREE_TYPES)
+def test_prior_free_types_reject_a_prior(node_type):
+    assert state_schema_errors(state_with(node_type, prior=0.5))
+    assert any("prior is only valid on" in error for error in prior_errors(state_with(node_type, prior=0.5)))
 
 
-@pytest.mark.parametrize("value", INVALID_SCORES)
+@pytest.mark.parametrize("value", INVALID_PRIORS_JSON)
 @pytest.mark.parametrize("node_type", CLAIM_TYPES)
-def test_claim_score_outside_the_scale_is_rejected(node_type, value):
-    assert state_schema_errors(state_with(node_type, score=value))
-    result = validate_state(state_with(node_type, score=value))
-    assert any("score must be an integer from 1 to 5" in error for error in result.errors), result.errors
+def test_claim_prior_outside_open_unit_interval_is_rejected(node_type, value):
+    assert state_schema_errors(state_with(node_type, prior=value))
+    result = validate_state(state_with(node_type, prior=value))
+    assert any("prior" in error for error in result.errors), result.errors
 
 
-@pytest.mark.parametrize("value", INVALID_SCORES)
-@pytest.mark.parametrize("edge_type", EVIDENCE_EDGE_TYPES)
-def test_edge_score_outside_the_scale_is_rejected(edge_type, value):
-    state = evidence_state(edge_type, score=value)
+@pytest.mark.parametrize("value", INVALID_PRIORS_NONFINITE)
+@pytest.mark.parametrize("node_type", CLAIM_TYPES)
+def test_nonfinite_claim_prior_is_rejected(node_type, value):
+    state = state_with(node_type, prior=value)
+    result = validate_state(state)
+    assert not result.ok
+    assert any("prior" in error for error in result.errors), result.errors
+    with pytest.raises(ValueError, match="prior"):
+        node_effective_truth_costs(state)
+
+
+@pytest.mark.parametrize("lr", [1.001, 2, 10, 1e20])
+def test_supports_edge_accepts_likelihood_ratio_above_one(lr):
+    state = evidence_state("supports", likelihood_ratio=lr)
+    assert not state_schema_errors(state)
+    assert not patch_schema_errors({"edges": state["edges"]})
+    assert validate_state(state).ok
+
+
+@pytest.mark.parametrize("lr", [1e-20, 0.2, 0.5, 0.999])
+def test_contradicts_edge_accepts_likelihood_ratio_in_open_unit_interval(lr):
+    state = evidence_state("contradicts", likelihood_ratio=lr)
+    assert not state_schema_errors(state)
+    assert not patch_schema_errors({"edges": state["edges"]})
+    assert validate_state(state).ok
+
+
+@pytest.mark.parametrize("value", INVALID_SUPPORTS_LR_JSON)
+def test_invalid_supports_likelihood_ratio_is_rejected(value):
+    state = evidence_state("supports", likelihood_ratio=value)
     assert state_schema_errors(state)
     result = validate_state(state)
-    assert any("score must be an integer from 1 to 5" in error for error in result.errors), result.errors
+    assert any("likelihood_ratio" in error for error in result.errors), result.errors
+
+
+@pytest.mark.parametrize("value", INVALID_CONTRADICTS_LR_JSON)
+def test_invalid_contradicts_likelihood_ratio_is_rejected(value):
+    state = evidence_state("contradicts", likelihood_ratio=value)
+    assert state_schema_errors(state)
+    result = validate_state(state)
+    assert any("likelihood_ratio" in error for error in result.errors), result.errors
+
+
+@pytest.mark.parametrize("value", INVALID_PRIORS_NONFINITE)
+@pytest.mark.parametrize("edge_type", EVIDENCE_EDGE_TYPES)
+def test_nonfinite_edge_likelihood_ratio_is_rejected(edge_type, value):
+    state = evidence_state(edge_type, likelihood_ratio=value)
+    result = validate_state(state)
+    assert not result.ok
+    assert any("likelihood_ratio" in error for error in result.errors), result.errors
+    with pytest.raises(ValueError, match="likelihood_ratio"):
+        node_effective_truth_costs(state)
 
 
 @pytest.mark.parametrize("edge_type", sorted(set(EDGE_TYPES) - set(EVIDENCE_EDGE_TYPES)))
-def test_only_evidence_edges_take_a_score(edge_type):
-    state = evidence_state(edge_type, score=3)
+def test_only_evidence_edges_take_a_likelihood_ratio(edge_type):
+    state = evidence_state(edge_type, likelihood_ratio=2)
     result = validate_state(state)
-    assert any("score is only valid on supports/contradicts edges" in error for error in result.errors), result.errors
+    assert any("likelihood_ratio is only valid on supports/contradicts edges" in error for error in result.errors), result.errors
 
 
 @pytest.mark.parametrize("field", REMOVED_NODE_FIELDS)
 @pytest.mark.parametrize("node_type", sorted(NODE_TYPES))
-def test_removed_node_scores_are_rejected_and_name_the_replacement(node_type, field):
-    node = build_node(node_type, **{field: 0.9})
+def test_removed_node_fields_are_rejected_and_name_prior(node_type, field):
+    node = build_node(node_type, **{field: 3 if field == "score" else 0.9})
     state = {"nodes": [node], "edges": []}
     patch = {"nodes": [node]}
     assert state_schema_errors(state)
@@ -111,23 +159,30 @@ def test_removed_node_scores_are_rejected_and_name_the_replacement(node_type, fi
     assert not jsonschema.Draft202012Validator(standalone_schema("state.schema.json")).is_valid(state)
     assert not jsonschema.Draft202012Validator(standalone_schema("patch.schema.json")).is_valid(patch)
     errors = validate_state(state).errors
-    assert any(f"{field} was removed" in error and "score" in error for error in errors), errors
+    assert any(f"{field} was removed" in error and "prior" in error for error in errors), errors
 
 
 @pytest.mark.parametrize("field,value", sorted(REMOVED_EDGE_FIELDS.items()))
-def test_removed_edge_scores_are_rejected_and_name_the_replacement(field, value):
+def test_removed_edge_fields_are_rejected_and_name_likelihood_ratio(field, value):
     state = evidence_state(**{field: value})
     assert state_schema_errors(state)
     assert patch_schema_errors({"edges": state["edges"]})
     errors = validate_state(state).errors
-    assert any(f"{field} was removed" in error and "score" in error for error in errors), errors
+    assert any(f"{field} was removed" in error and "likelihood_ratio" in error for error in errors), errors
 
 
 @pytest.mark.parametrize("field", REMOVED_NODE_FIELDS)
-def test_direct_cost_consumers_reject_removed_score_inputs(field):
-    node = build_node("hypothesis", **{field: 0.9})
+def test_direct_cost_consumers_reject_removed_node_fields(field):
+    node = build_node("hypothesis", **{field: 3 if field == "score" else 0.9})
     with pytest.raises(ValueError, match=field):
         node_effective_truth_costs({"nodes": [node], "edges": []})
+
+
+@pytest.mark.parametrize("field,value", sorted(REMOVED_EDGE_FIELDS.items()))
+def test_direct_cost_consumers_reject_removed_edge_fields(field, value):
+    state = evidence_state(**{field: value})
+    with pytest.raises(ValueError, match=field):
+        node_effective_truth_costs(state)
 
 
 @pytest.mark.parametrize("node_type", sorted(NODE_TYPES))
@@ -142,8 +197,8 @@ def test_computed_belief_is_rejected_in_state_and_patch(node_type):
 def derived_state(**derived: object) -> dict:
     return {
         "nodes": [
-            {"id": "E1", "type": "observation", "text": "Observation", "score": 4},
-            {"id": "A1", "type": "hypothesis", "text": "Premise", "score": 5},
+            {"id": "E1", "type": "observation", "text": "Observation", "prior": 0.7},
+            {"id": "A1", "type": "hypothesis", "text": "Premise", "prior": 0.9},
             {"id": "D1", "type": "hypothesis", "text": "Conclusion", **derived},
         ],
         "edges": [
@@ -162,7 +217,7 @@ def test_derived_belief_is_the_premise_product():
     assert "belief 63%" in offline_graph_svg(state)
 
 
-def test_score_free_labels_carry_no_score_line():
+def test_prior_free_labels_carry_no_belief_line():
     assert compact_node_label(build_node("goal"), 0.0) == "N1\nclaim\ngoal"
     assert compact_node_label(build_node("constraint"), 0.0) == "N1\nclaim\nconstraint"
     assert compact_node_label(build_node("test"), 0.0) == "N1\nclaim\ntest"
@@ -185,29 +240,29 @@ def test_default_hypothesis_propagates_its_updated_belief(relation, expected):
 def test_derived_belief_updates_from_evidence_on_uncertain_premises():
     state = {
         "nodes": [
-            {"id": "E1", "type": "observation", "text": "Premise", "score": 4},
+            {"id": "E1", "type": "observation", "text": "Premise", "prior": 0.7},
             {"id": "E2", "type": "observation", "text": "Counter-observation"},
             {"id": "D1", "type": "hypothesis", "text": "Deterministic conclusion"},
         ],
         "edges": [
             {"from": "E1", "to": "D1", "type": "premise_of"},
-            {"from": "E2", "to": "D1", "type": "contradicts", "score": 5},
+            {"from": "E2", "to": "D1", "type": "contradicts", "likelihood_ratio": 0.2},
         ],
     }
     assert validate_state(state).ok
-    # Premise 0.7 gives odds 7/3; ratio 1/5 gives odds 7/15 and belief 7/22.
+    # Premise 0.7 gives odds 7/3; ratio 0.2 gives odds 7/15 and belief 7/22.
     assert probability_from_cost(node_effective_truth_costs(state)["D1"]) == pytest.approx(7 / 22)
 
 
-def test_partial_update_can_retain_existing_score():
+def test_partial_update_can_retain_existing_prior():
     assert not patch_schema_errors({"update_nodes": [{"id": "G1", "set": {"text": "Updated goal"}}]})
     assert validate_state(starter_state("default")).ok
 
 
-class ScoreContractCliTests(unittest.TestCase):
-    """Starter objectives need no claim score."""
+class PriorContractCliTests(unittest.TestCase):
+    """Starter objectives need no claim prior."""
 
-    def test_starter_goal_has_no_score(self) -> None:
+    def test_starter_goal_has_no_prior(self) -> None:
         state = starter_state("default")
         self.assertEqual([node["type"] for node in state["nodes"]], ["goal"])
-        self.assertNotIn("score", state["nodes"][0])
+        self.assertNotIn("prior", state["nodes"][0])

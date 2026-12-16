@@ -38,7 +38,7 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
         state = self.base_state()
         first = truth_cost(state)
         state["edges"].append(
-            {"from": "E1", "to": "A1", "type": "contradicts", "score": 4}
+            {"from": "E1", "to": "A1", "type": "contradicts", "likelihood_ratio": 1 / 3}
         )
         state = json.loads(json.dumps(state))
 
@@ -51,7 +51,7 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
         baseline = truth_cost(self.base_state())
         supported = truth_cost(
             self.base_state(
-                edges=[{"from": "E1", "to": "A1", "type": "supports", "score": 4}],
+                edges=[{"from": "E1", "to": "A1", "type": "supports", "likelihood_ratio": 3}],
             )
         )
 
@@ -62,7 +62,7 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
         baseline = truth_cost(self.base_state())
         contradicted = truth_cost(
             self.base_state(
-                edges=[{"from": "E1", "to": "A1", "type": "contradicts", "score": 4}],
+                edges=[{"from": "E1", "to": "A1", "type": "contradicts", "likelihood_ratio": 1 / 3}],
             )
         )
 
@@ -74,7 +74,7 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
             {"from": "E1", "to": "A1", "type": "supports"},
             {"from": "E2", "to": "A1", "type": "supports"},
         ]
-        factor = {"id": "F1", "edges": ["E1-A1", "E2-A1"], "score": 4, "note": "Correlated evidence counts once, at ratio 3."}
+        factor = {"id": "F1", "edges": ["E1-A1", "E2-A1"], "likelihood_ratio": 3, "note": "Correlated evidence counts once, at ratio 3."}
 
         grouped = truth_cost(self.base_state(edges=edges, factors=[factor]))
         independent = truth_cost(self.base_state(edges=edges))
@@ -87,23 +87,23 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
         for invalid in (math.nan, math.inf, -math.inf):
             with self.subTest(invalid=invalid):
                 state = json.loads(json.dumps(self.base_state()))
-                state["nodes"][2]["score"] = invalid
+                state["nodes"][2]["prior"] = invalid
 
                 result = validate_state(state)
 
                 self.assertFalse(result.ok)
                 self.assertTrue(
-                    any("schema $.nodes[2].score: number must be finite" in error for error in result.errors)
+                    any("schema $.nodes[2].prior: number must be finite" in error for error in result.errors)
                 )
 
-    def test_validator_reports_invalid_score_without_throwing(self) -> None:
+    def test_validator_reports_invalid_prior_without_throwing(self) -> None:
         state = self.base_state()
-        state["nodes"][2]["score"] = "not-a-number"
+        state["nodes"][2]["prior"] = "not-a-number"
 
         result = validate_state(state)
 
         self.assertFalse(result.ok)
-        self.assertTrue(any("score must be an integer from 1 to 5" in error for error in result.errors))
+        self.assertTrue(any("prior" in error for error in result.errors))
 
     def test_state_serialization_rejects_non_finite_values_before_writing(self) -> None:
         output = io.StringIO()

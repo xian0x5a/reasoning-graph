@@ -4,13 +4,13 @@
       "id": "E3",
       "type": "observation",
       "text": "Third correlated signal",
-      "score": 4
+      "prior": 0.7
     },
     {
       "id": "E4",
       "type": "observation",
       "text": "Fourth correlated signal",
-      "score": 4
+      "prior": 0.7
     }
   ],
   "edges": [
@@ -32,7 +32,7 @@
         "E3-A1",
         "E4-A1"
       ],
-      "score": 3,
+      "likelihood_ratio": 2,
       "note": "New signals are correlated with each other and grouped together."
     }
   ]

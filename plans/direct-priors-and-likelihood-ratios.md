@@ -64,7 +64,7 @@ Out of scope:
 - [x] Branch `feat/direct-priors-and-ratios` created from `main` (`3a5826c`); baseline suite passes (503 passed, 141 subtests).
 - [x] Core code & schema changes.
 - [x] Docs, examples, and ADR 0020.
-- [ ] Independent test agent pass.
+- [x] Independent test agent pass (570 passed, 141 subtests).
 - [ ] Independent review & fixes.
 - [ ] Final verification & plan closed.
 

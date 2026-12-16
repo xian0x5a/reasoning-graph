@@ -94,7 +94,7 @@ class BeliefOutOfStateTests(StateCase):
             state_path = self.start(tmp_dir)
             self.assertNotIn("belief", state_path.read_text(encoding="utf-8"))
 
-            self.edit(state_path, lambda state: state["nodes"][2].update({"score": 4}))
+            self.edit(state_path, lambda state: state["nodes"][2].update({"prior": 0.7}))
             refreshed = run_cli("refresh", str(state_path))
 
             self.ok(refreshed)

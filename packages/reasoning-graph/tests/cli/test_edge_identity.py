@@ -34,7 +34,7 @@ def observation(node_id: str) -> dict:
 
 BASE_PATCH = {
     "nodes": [observation("O1"), observation("O2"), {"id": "H1", "type": "hypothesis", "text": "The cause"}],
-    "edges": [edge("O1", "H1", "supports"), edge("O2", "H1", "supports", score=4)],
+    "edges": [edge("O1", "H1", "supports"), edge("O2", "H1", "supports", likelihood_ratio=3)],
 }
 
 
@@ -95,11 +95,11 @@ class EdgeIdentityTests(unittest.TestCase):
             self.ok(self.record(state_path, {
                 "nodes": [observation("O3")],
                 "edges": [edge("O3", "H1", "supports")],
-                "update_edges": [{"id": "O2-H1", "unset": ["score"]}, {"id": "O1-H1", "set": {"note": "Same probe"}}],
-                "factors": [{"id": "F1", "edges": ["O1-H1", "O2-H1"], "score": 4}],
+                "update_edges": [{"id": "O2-H1", "unset": ["likelihood_ratio"]}, {"id": "O1-H1", "set": {"note": "Same probe"}}],
+                "factors": [{"id": "F1", "edges": ["O1-H1", "O2-H1"], "likelihood_ratio": 3}],
             }))
             edges = self.edges(state_path)
-            self.assertNotIn("score", edges[("O2", "H1")])
+            self.assertNotIn("likelihood_ratio", edges[("O2", "H1")])
             self.assertEqual(edges[("O1", "H1")]["note"], "Same probe")
             self.ok(run_cli("audit", str(state_path)))
 

@@ -94,7 +94,7 @@ class NoTraceTests(unittest.TestCase):
             self.ok(self.record(state_path, {"nodes": [hypothesis("B9"), hypothesis("A1")], "edges": [edge("B9", "H1", "supports"), edge("A1", "H1", "supports")]}))
             self.ok(self.record(state_path, {
                 "remove_nodes": ["H2"],
-                "update_nodes": [{"id": "B9", "set": {"score": 4}}],
+                "update_nodes": [{"id": "B9", "set": {"prior": 0.7}}],
                 "nodes": [hypothesis("H0")],
                 "edges": [edge("H0", "A1", "contradicts")],
             }))

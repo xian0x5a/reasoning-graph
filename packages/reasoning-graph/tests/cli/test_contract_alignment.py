@@ -25,9 +25,9 @@ def base_state() -> dict:
     return {
         "nodes": [
             {"id": "G1", "type": "goal", "text": "Find the exact answer"},
-            {"id": "A1", "type": "hypothesis", "text": "Likely route", "score": 3},
-            {"id": "A2", "type": "hypothesis", "text": "Other route", "score": 2},
-            {"id": "CS1", "type": "hypothesis", "text": "Answer one", "score": 3},
+            {"id": "A1", "type": "hypothesis", "text": "Likely route", "prior": 0.5},
+            {"id": "A2", "type": "hypothesis", "text": "Other route", "prior": 0.3},
+            {"id": "CS1", "type": "hypothesis", "text": "Answer one"},
         ],
         "edges": [
             {"from": "A1", "to": "CS1", "type": "premise_of"},
@@ -61,7 +61,7 @@ class ContractAlignmentTests(unittest.TestCase):
         self.assertIn("answer_kind", result.stderr)
 
         patched = self.record({
-            "nodes": [{"id": "CS2", "type": "hypothesis", "text": "Answer two", "score": 2}],
+            "nodes": [{"id": "CS2", "type": "hypothesis", "text": "Answer two", "prior": 0.3}],
             "edges": [{"from": "CS2", "to": "G1", "type": "answers"}],
         })
         self.assertEqual(patched.returncode, 1, patched.stdout)
@@ -70,11 +70,11 @@ class ContractAlignmentTests(unittest.TestCase):
     # --- patch fields ---
 
     def test_patch_rejects_unimplemented_or_ambiguous_fields(self) -> None:
-        factor = {"id": "F1", "edges": ["A1-A2", "A2-CS1"], "score": 4, "note": "Shared source."}
+        factor = {"id": "F1", "edges": ["A1-A2", "A2-CS1"], "likelihood_ratio": 3, "note": "Shared source."}
         rejected_patches = {
             "outcome-alias": {"stop_reason": "done", "stop_outcome": "user_stopped", "outcome": "solved"},
             "factors-and-update-factors": {"factors": [factor], "update_factors": [factor]},
-            "decorative-updated-nodes": {"updated_nodes": [{"id": "A1", "fields": ["score"]}]},
+            "decorative-updated-nodes": {"updated_nodes": [{"id": "A1", "fields": ["prior"]}]},
             "unknown-field": {"notes": "free text"},
         }
         for label, patch in rejected_patches.items():

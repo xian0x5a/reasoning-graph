@@ -224,7 +224,7 @@ class AnswerIsSetByThePatchTests(AuditCase):
                     {"id": "O2", "type": "observation", "text": "The user says the gardener was abroad", "source": "user"},
                     {"id": "T1", "type": "test", "text": "Check who else had the key"},
                 ],
-                "edges": [edge("O2", "CS1", "contradicts", score=5), edge("O2", "T1", "prompts")],
+                "edges": [edge("O2", "CS1", "contradicts", likelihood_ratio=0.2), edge("O2", "T1", "prompts")],
                 "answer": "",
             }))
 

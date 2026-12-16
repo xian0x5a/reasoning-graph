@@ -26,9 +26,9 @@ class MalformedStateInputTests(unittest.TestCase):
     MALFORMED_DOCUMENTS = {
         "list": ("[]", "state must be an object"),
         "null": ("null", "state must be an object"),
-        "bad-score": (
-            json.dumps({"nodes": [{"id": "A1", "type": "hypothesis", "score": "high"}], "edges": []}),
-            "score",
+        "bad-prior": (
+            json.dumps({"nodes": [{"id": "A1", "type": "hypothesis", "prior": "high"}], "edges": []}),
+            "prior",
         ),
     }
 
@@ -142,7 +142,7 @@ class WrongShapeStateTests(unittest.TestCase):
         # An edge has no relation without a type: neither the removed label nor a made-up default may stand in.
         typed_edge = {"from": "H1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"}
         cases = {
-            "label-only": {"from": "G1", "to": "H1", "label": "supports", "score": 4},
+            "label-only": {"from": "G1", "to": "H1", "label": "supports", "likelihood_ratio": 3},
             "bare": {"from": "G1", "to": "H1"},
         }
         for label, untyped_edge in cases.items():
@@ -203,17 +203,17 @@ class WrongShapeStateTests(unittest.TestCase):
             state_path = Path(tmp_dir) / "state.json"
             patch_path = Path(tmp_dir) / "patch.json"
             state_path.write_text(
-                json.dumps({"nodes": [{"id": "H1", "type": "hypothesis", "text": "The gardener", "score": "4"}], "edges": []}),
+                json.dumps({"nodes": [{"id": "H1", "type": "hypothesis", "text": "The gardener", "prior": "0.7"}], "edges": []}),
                 encoding="utf-8",
             )
-            patch_path.write_text(json.dumps({"update_nodes": [{"id": "H1", "set": {"score": 4}}]}), encoding="utf-8")
+            patch_path.write_text(json.dumps({"update_nodes": [{"id": "H1", "set": {"prior": 0.7}}]}), encoding="utf-8")
 
             result = run_cli("record", str(state_path), "--patch", str(patch_path))
 
             self.assertEqual(result.returncode, 0, result.stderr)
             written = json.loads(state_path.read_text(encoding="utf-8"))
-            self.assertEqual(written["nodes"][0]["score"], 4)
-            self.assertIsInstance(written["nodes"][0]["score"], int)
+            self.assertEqual(written["nodes"][0]["prior"], 0.7)
+            self.assertIsInstance(written["nodes"][0]["prior"], float)
 
 
 def record_step(state_path: Path, patch_path: Path | None = None) -> subprocess.CompletedProcess[str]:

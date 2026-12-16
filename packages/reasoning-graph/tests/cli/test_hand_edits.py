@@ -29,23 +29,23 @@ def edge(source: str, target: str, edge_type: str, **extra: int) -> dict:
 
 
 def observation(node_id: str, quote: str) -> dict:
-    return {"id": node_id, "type": "observation", "text": quote, "source": "problem.md", "quote": quote, "score": 5}
+    return {"id": node_id, "type": "observation", "text": quote, "source": "problem.md", "quote": quote, "prior": 0.95}
 
 
-def story_patch(hypothesis_score: int) -> dict:
+def story_patch(hypothesis_prior: float) -> dict:
     """A graph whose candidate rests on one hypothesis, claimed as the answer."""
     return {
         "answer": "CS1",
         "nodes": [
             observation("O1", "The butler left at nine"),
             observation("O2", "The gardener stayed late, or so he said"),
-            {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "score": hypothesis_score},
-            {"id": "H2", "type": "hypothesis", "text": "The butler did it", "score": 1},
+            {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "prior": hypothesis_prior},
+            {"id": "H2", "type": "hypothesis", "text": "The butler did it", "prior": 0.1},
             {"id": "CS1", "type": "hypothesis", "text": "The gardener"},
         ],
         "edges": [
-            edge("O2", "H1", "supports", score=4),
-            edge("O1", "H2", "contradicts", score=3),
+            edge("O2", "H1", "supports", likelihood_ratio=3),
+            edge("O1", "H2", "contradicts", likelihood_ratio=0.5),
             edge("H1", "CS1", "premise_of"),
             edge("CS1", "G1", "answers", answer_kind="exact_answer"),
         ],
@@ -61,11 +61,11 @@ class HandEditTests(unittest.TestCase):
         for text in expected:
             self.assertIn(text, result.stderr)
 
-    def start(self, tmp_dir: str, hypothesis_score: int = 4) -> Path:
+    def start(self, tmp_dir: str, hypothesis_prior: float = 0.7) -> Path:
         state_path = Path(tmp_dir) / "state.json"
         Path(tmp_dir, "problem.md").write_text(SOURCE_TEXT, encoding="utf-8")
         self.ok(run_cli("init", "--goal", "Who did it?", "-o", str(state_path)))
-        self.ok(self.record(state_path, story_patch(hypothesis_score)))
+        self.ok(self.record(state_path, story_patch(hypothesis_prior)))
         return state_path
 
     def record(self, state_path: Path, patch: dict) -> subprocess.CompletedProcess[str]:
@@ -88,18 +88,18 @@ class HandEditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
 
-            def drop_edge_and_lower_score(state: dict) -> None:
+            def drop_edge_and_lower_prior(state: dict) -> None:
                 state["edges"] = [item for item in state["edges"] if (item["from"], item["to"]) != ("O1", "H2")]
-                self.node(state, "O2")["score"] = 3
+                self.node(state, "O2")["prior"] = 0.6
 
-            self.hand_edit(state_path, drop_edge_and_lower_score)
+            self.hand_edit(state_path, drop_edge_and_lower_prior)
             edited = state_path.read_text(encoding="utf-8")
             self.ok(run_cli("refresh", str(state_path)))
 
             self.assertEqual(state_path.read_text(encoding="utf-8"), edited)
             index = state_path.with_suffix(".index.md").read_text(encoding="utf-8")
             self.assertNotIn("O1 -contradicts", index)
-            self.assertIn("O2 observation (score 3)", index)
+            self.assertIn("O2 observation (prior 0.6)", index)
 
     def test_refresh_rejects_a_hand_edited_quote_that_is_not_verbatim(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -113,12 +113,12 @@ class HandEditTests(unittest.TestCase):
     def test_record_builds_on_a_hand_edit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.hand_edit(state_path, lambda state: self.node(state, "H2").update({"score": 2}))
+            self.hand_edit(state_path, lambda state: self.node(state, "H2").update({"prior": 0.3}))
 
             self.ok(self.record(state_path, {"update_nodes": [{"id": "H1", "set": {"note": "Only his word"}}]}))
 
             state = self.load(state_path)
-            self.assertEqual(self.node(state, "H2")["score"], 2)
+            self.assertEqual(self.node(state, "H2")["prior"], 0.3)
             self.assertEqual(self.node(state, "H1")["note"], "Only his word")
 
     def test_record_and_audit_recheck_a_hand_edited_quote(self) -> None:

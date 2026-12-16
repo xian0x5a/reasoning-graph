@@ -24,10 +24,10 @@ STATE = {
         {"id": "CS2", "type": "hypothesis", "text": "The gardener"},
     ],
     "edges": [
-        {"from": "O1", "to": "H1", "type": "supports", "score": 4},
+        {"from": "O1", "to": "H1", "type": "supports", "likelihood_ratio": 3},
         {"from": "H1", "to": "CS1", "type": "premise_of"},
         {"from": "H1", "to": "T1", "type": "prompts"},
-        {"from": "O2", "to": "CS2", "type": "contradicts", "score": 5},
+        {"from": "O2", "to": "CS2", "type": "contradicts", "likelihood_ratio": 0.2},
         {"from": "CS1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
         {"from": "CS2", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
     ],

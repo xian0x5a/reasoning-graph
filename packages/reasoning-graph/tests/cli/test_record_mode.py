@@ -41,11 +41,11 @@ class RecordModeTests(unittest.TestCase):
         patch_path.write_text(json.dumps(patch), encoding="utf-8")
         return run_cli("record", str(state_path), "--patch", str(patch_path))
 
-    def solved_trail(self, state_path: Path, observation_score: int) -> None:
+    def solved_trail(self, state_path: Path, observation_prior: float) -> None:
         self.ok(self.record(state_path, {
             "nodes": [
                 {"id": "T1", "type": "test", "text": "Probe the system"},
-                {"id": "O1", "type": "observation", "text": "Probe output", "source": "probe.log", "quote": "exit 3", "note": "Only the last run was logged", "score": observation_score},
+                {"id": "O1", "type": "observation", "text": "Probe output", "source": "probe.log", "quote": "exit 3", "note": "Only the last run was logged", "prior": observation_prior},
             ],
             "edges": [edge("T1", "O1", "yields")],
         }))
@@ -58,7 +58,7 @@ class RecordModeTests(unittest.TestCase):
     def test_record_renders_live_view(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
 
             live_view = state_path.with_suffix(".html").read_text(encoding="utf-8")
             self.assertIn("CS1", live_view)
@@ -68,11 +68,11 @@ class RecordModeTests(unittest.TestCase):
     def test_record_leaves_live_view_untouched_when_the_view_is_unchanged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
             live_view_path = state_path.with_suffix(".html")
             before = live_view_path.stat()
 
-            self.ok(self.record(state_path, {"update_nodes": [{"id": "O1", "set": {"score": 5}}]}))
+            self.ok(self.record(state_path, {"update_nodes": [{"id": "O1", "set": {"prior": 0.95}}]}))
             unchanged = live_view_path.stat()
             self.assertEqual((unchanged.st_ino, unchanged.st_mtime_ns), (before.st_ino, before.st_mtime_ns))
 
@@ -93,7 +93,7 @@ class RecordModeTests(unittest.TestCase):
             )
 
             def observation(node_id: str, quote: str, source: str = "case.md Section 8") -> dict:
-                return {"id": node_id, "type": "observation", "text": "Seen in the case file", "source": source, "quote": quote, "score": 5}
+                return {"id": node_id, "type": "observation", "text": "Seen in the case file", "source": source, "quote": quote, "prior": 0.95}
 
             # Line breaks, blockquote markers, quote-mark style, and ellipsis-joined fragments are not edits.
             self.ok(self.record(state_path, {"nodes": [
@@ -127,7 +127,7 @@ class RecordModeTests(unittest.TestCase):
     def test_grounded_answer_audits_without_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
 
             audit = run_cli("audit", str(state_path))
 
@@ -139,14 +139,14 @@ class RecordModeTests(unittest.TestCase):
         # reviewer shared the misreading, so neither is checked.
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 3)
+            self.solved_trail(state_path, 0.5)
 
             self.ok(run_cli("audit", str(state_path)))
 
     def test_answer_needs_every_test_result_recorded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
             self.ok(self.record(state_path, {"nodes": [{"id": "T2", "type": "test", "text": "Check the config"}]}))
 
             audit = run_cli("audit", str(state_path))
@@ -158,7 +158,7 @@ class RecordModeTests(unittest.TestCase):
         # an unrunnable check was answered with an invented result; not_run records it honestly.
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
             self.ok(self.record(state_path, {"nodes": [
                 {"id": "T2", "type": "test", "text": "Compare dental records", "not_run": "The case file has no dental records"},
             ]}))
@@ -171,9 +171,9 @@ class RecordModeTests(unittest.TestCase):
     def test_not_run_is_only_a_reason_on_a_test_without_a_result(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start(tmp_dir)
-            self.solved_trail(state_path, 5)
+            self.solved_trail(state_path, 0.95)
 
-            on_hypothesis = self.record(state_path, {"nodes": [{"id": "H1", "type": "hypothesis", "text": "Guess", "score": 3, "not_run": "x"}]})
+            on_hypothesis = self.record(state_path, {"nodes": [{"id": "H1", "type": "hypothesis", "text": "Guess", "prior": 0.5, "not_run": "x"}]})
             blank_reason = self.record(state_path, {"nodes": [{"id": "T2", "type": "test", "text": "Check", "not_run": " "}]})
             with_result = self.record(state_path, {"update_nodes": [{"id": "T1", "set": {"not_run": "Could not run it"}}]})
 

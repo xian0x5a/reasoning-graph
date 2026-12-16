@@ -12,7 +12,7 @@ import pytest
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PACKAGE_ROOT / "src"))
 
-from reasoning_graph.costs import format_belief
+from reasoning_graph.costs import edge_weight_label, format_belief
 from reasoning_graph.offline_render import offline_graph_svg
 from reasoning_graph.mermaid import to_mermaid
 from reasoning_graph.page import html_document, node_detail_cards
@@ -33,8 +33,8 @@ def decode_mermaid_entities(label: str) -> str:
 def report_state(*, support=False):
     state = {
         "nodes": [
-            {"id": "E1", "type": "observation", "text": "Observed premise", "score": 4},
-            {"id": "E2", "type": "observation", "text": "Independent signal", "score": 5},
+            {"id": "E1", "type": "observation", "text": "Observed premise", "prior": 0.7},
+            {"id": "E2", "type": "observation", "text": "Independent signal", "prior": 0.95},
             {"id": "D1", "type": "hypothesis", "text": "Conclusion"},
             {"id": "CS1", "type": "hypothesis", "text": "The answer is 42"},
             {"id": "G1", "type": "goal", "text": "Find the answer"},
@@ -51,7 +51,7 @@ def report_state(*, support=False):
     }
     if support:
         state["edges"].append({
-            "from": "E2", "to": "D1", "type": "supports", "score": 3,
+            "from": "E2", "to": "D1", "type": "supports", "likelihood_ratio": 2,
             })
     assert validate_state(state).ok
     return state
@@ -82,8 +82,8 @@ def detail_card(document, node_id):
 
 @pytest.mark.parametrize("renderer", RENDERERS)
 @pytest.mark.parametrize("support,expected", [
-    (False, "63%"),
-    (True, "77%"),  # premises 0.7 and 0.9 give a 0.63 base; ratio 2 gives 126/163.
+    (False, "66%"),  # premises 0.7 and default 0.95 give 0.665 (66%)
+    (True, "80%"),   # base 0.665 with ratio 2 gives odds (0.665/0.335)*2 => 79.9% -> 80%
 ])
 def test_graph_labels_carry_the_computed_belief(renderer, support, expected):
     state = report_state(support=support)
@@ -104,12 +104,13 @@ def test_graph_uses_the_premise_group_and_refreshes_inputs(renderer):
     state["edges"].append({
         "from": "E2", "to": "D1", "type": "premise_of",
         })
-    state["factors"] = [{"id": "F1", "edges": ["E1-D1", "E2-D1"], "score": 3}]
+    state["factors"] = [{"id": "F1", "edges": ["E1-D1", "E2-D1"], "joint_probability": 0.5}]
     assert validate_state(state).ok
-    # The group's joint 0.5 replaces E1 and E2; E3 stays an ungrouped 0.9 premise.
-    assert graph_labels(state, renderer)["CS1"] == "CS1\nThe answer is 42\nbelief 45%"
-    state["factors"][0]["score"] = 5
-    assert graph_labels(state, renderer)["CS1"] == "CS1\nThe answer is 42\nbelief 81%"
+    # The group's joint 0.5 replaces E1 and E2; E3 stays an ungrouped 0.95 premise: 0.475 -> 48%.
+    assert graph_labels(state, renderer)["CS1"] == "CS1\nThe answer is 42\nbelief 48%"
+    state["factors"][0]["joint_probability"] = 0.9
+    # 0.9 * 0.95 = 0.855 -> 86%.
+    assert graph_labels(state, renderer)["CS1"] == "CS1\nThe answer is 42\nbelief 86%"
     assert all("belief" not in node for node in state["nodes"])
 
 
@@ -118,11 +119,11 @@ def test_details_separate_effective_belief_from_authored_inputs():
     original = deepcopy(state)
     cards = node_detail_cards(state)
     derived = detail_card(cards, "D1")
-    assert "Effective belief: 77%" in derived
-    assert "Prior" not in derived  # a deduced claim takes no score, so it has no prior
+    assert "Effective belief: 80%" in derived
+    assert "Prior" not in derived  # a deduced claim takes no prior
     assert "Prior: 70%" in detail_card(cards, "E1")
     candidate = detail_card(cards, "CS1")
-    assert "Effective belief: 77%" in candidate
+    assert "Effective belief: 80%" in candidate
     assert "Prior" not in candidate
     for node_id in ("G1", "C1", "T1"):
         assert "Effective belief" not in detail_card(cards, node_id)
@@ -134,8 +135,8 @@ def test_html_report_keeps_labels_and_details_consistent(render_mode):
     state = report_state(support=True)
     original_nodes = deepcopy(state["nodes"])
     document = html_document(state, to_mermaid(state), render_mode=render_mode)
-    assert "belief 77%" in document
-    assert "Effective belief: 77%" in detail_card(document, "CS1")
+    assert "belief 80%" in document
+    assert "Effective belief: 80%" in detail_card(document, "CS1")
     assert "Prior: 70%" in detail_card(document, "E1")
     assert state["nodes"] == original_nodes
 
@@ -204,8 +205,8 @@ def test_graph_labels_shorten_the_claim_and_keep_its_characters(renderer):
     labels = graph_labels(state, renderer)
 
     # Two lines at most, cut on a word, so a long claim cannot blow up its node.
-    assert labels["D1"] == "D1\nTom & <Jerry> left through\nthe kitchen door before…\nbelief 63%"
-    assert labels["CS1"] == "CS1\nTom did it\nbelief 63%"
+    assert labels["D1"] == "D1\nTom & <Jerry> left through\nthe kitchen door before…\nbelief 66%"
+    assert labels["CS1"] == "CS1\nTom did it\nbelief 66%"
     assert labels["E1"] == 'E1\nRoger\'s "#1" dish\nbelief 70%'
 
 
@@ -273,6 +274,31 @@ def test_mermaid_styles_only_the_groups_it_draws():
 ])
 def test_belief_is_shown_as_a_whole_percent(probability, shown):
     assert format_belief(probability) == shown
+
+
+@pytest.mark.parametrize("relation,weight,expected", [
+    ("supports", None, "×2"),
+    ("supports", 3, "×3"),
+    ("supports", 1000, "×1000"),
+    ("contradicts", None, "÷2"),
+    ("contradicts", 0.2, "÷5"),
+    ("contradicts", 0.001, "÷1000"),
+    ("premise_of", 0.85, "joint 85%"),
+    ("premise_of", 0.001, "joint <1%"),
+    ("premise_of", 0.999, "joint >99%"),
+    ("premise_of", None, ""),
+])
+def test_edge_weight_label_formats_multipliers_divisors_and_joint_probabilities(relation, weight, expected):
+    assert edge_weight_label(relation, weight) == expected
+
+
+def test_edge_weight_label_does_not_round_near_one_to_unity_or_use_scientific_notation():
+    near_one_support = edge_weight_label("supports", 1.001)
+    assert near_one_support.startswith("×") and near_one_support != "×1"
+    near_one_contra = edge_weight_label("contradicts", 0.999)
+    assert near_one_contra.startswith("÷") and near_one_contra != "÷1"
+    assert "e+" not in edge_weight_label("supports", 1000).lower()
+    assert "e+" not in edge_weight_label("contradicts", 0.001).lower()
 
 
 def test_mermaid_labels_use_its_own_entity_codes():

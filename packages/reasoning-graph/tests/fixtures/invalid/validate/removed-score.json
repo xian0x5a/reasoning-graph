@@ -16,7 +16,7 @@
       "from": "E1",
       "to": "A1",
       "type": "supports",
-      "likelihood_ratio": 2
+      "score": 3
     }
   ]
 }

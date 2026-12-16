@@ -28,9 +28,9 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 def valid_patch() -> dict:
     return {
         "nodes": [
-            {"id": "A2", "type": "hypothesis", "text": "Second branch", "score": 3},
+            {"id": "A2", "type": "hypothesis", "text": "Second branch", "prior": 0.5},
             {"id": "D1", "type": "hypothesis", "text": "Conclusion"},
-            {"id": "E2", "type": "observation", "text": "Reading", "score": 5},
+            {"id": "E2", "type": "observation", "text": "Reading", "prior": 0.9},
         ],
         "edges": [
             {"from": "A2", "to": "D1", "type": "premise_of"},
@@ -41,34 +41,53 @@ def valid_patch() -> dict:
 
 def patch_for(invalid_part: str) -> dict:
     patch = valid_patch()
-    if invalid_part.startswith("removed_") and invalid_part != "removed_edge_reasoning":
-        patch["nodes"][0][invalid_part.removeprefix("removed_")] = 0.9
+    if invalid_part.startswith("removed_") and invalid_part not in ("removed_edge_reasoning", "removed_edge_score", "removed_edge_likelihood", "removed_factor_score"):
+        patch["nodes"][0][invalid_part.removeprefix("removed_")] = 0.9 if invalid_part != "removed_score" else 3
     elif invalid_part.startswith("update_"):
-        patch["update_nodes"] = [{"id": "E0", "set": {invalid_part.removeprefix("update_"): 0.9}}]
-    elif invalid_part == "removed-edge-likelihood_ratio":
-        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports", "likelihood_ratio": 2})
-    elif invalid_part == "score_off_the_scale":
-        patch["nodes"][0]["score"] = 6
-    elif invalid_part == "score_on_a_premise_edge":
-        patch["edges"][0]["score"] = 3
-    elif invalid_part == "score_on_a_goal":
-        patch["update_nodes"] = [{"id": "G1", "set": {"score": 3}}]
+        field = invalid_part.removeprefix("update_")
+        patch["update_nodes"] = [{"id": "E0", "set": {field: 3 if field == "score" else 0.9}}]
+    elif invalid_part == "removed_edge_score":
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports", "score": 3})
+    elif invalid_part == "removed_edge_likelihood":
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports", "likelihood": {"if_target_true": 0.8, "if_target_false": 0.2}})
+    elif invalid_part == "removed_factor_score":
+        patch["factors"] = [{"id": "F1", "edges": ["A2-D1", "E2-D1"], "score": 4}]
+    elif invalid_part == "prior_at_one":
+        patch["nodes"][0]["prior"] = 1.0
+    elif invalid_part == "prior_at_zero":
+        patch["nodes"][0]["prior"] = 0
+    elif invalid_part == "prior_bool":
+        patch["nodes"][0]["prior"] = True
+    elif invalid_part == "lr_on_a_premise_edge":
+        patch["edges"][0]["likelihood_ratio"] = 2
+    elif invalid_part == "lr_supports_at_one":
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports", "likelihood_ratio": 1})
+    elif invalid_part == "lr_contradicts_above_one":
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "contradicts", "likelihood_ratio": 2})
+    elif invalid_part == "prior_on_a_goal":
+        patch["update_nodes"] = [{"id": "G1", "set": {"prior": 0.5}}]
     else:  # removed_edge_reasoning
         patch["edges"][0]["reasoning"] = "The conclusion rests on this premise."
     return patch
 
 
 INVALID_PARTS = {
-    "removed_prior": "prior was removed; use score",
-    "removed_probability": "probability was removed; use score",
-    "removed_confidence": "confidence was removed; use score",
-    "removed_posterior": "posterior was removed; use score",
-    "removed-edge-likelihood_ratio": "likelihood_ratio was removed; use score",
-    "update_prior": "prior was removed; use score",
-    "update_posterior": "posterior was removed; use score",
-    "score_off_the_scale": "score must be an integer from 1 to 5",
-    "score_on_a_premise_edge": "score is only valid on supports/contradicts edges",
-    "score_on_a_goal": "score is only valid on observation and hypothesis nodes",
+    "removed_score": "score was removed; use prior",
+    "removed_probability": "probability was removed; use prior",
+    "removed_confidence": "confidence was removed; use prior",
+    "removed_posterior": "posterior was removed; use prior",
+    "removed_edge_score": "score was removed; use likelihood_ratio",
+    "removed_edge_likelihood": "likelihood was removed; use likelihood_ratio",
+    "removed_factor_score": "score was removed",
+    "update_score": "score was removed; use prior",
+    "update_posterior": "posterior was removed; use prior",
+    "prior_at_one": "prior",
+    "prior_at_zero": "prior",
+    "prior_bool": "prior",
+    "lr_on_a_premise_edge": "likelihood_ratio is only valid on supports/contradicts edges",
+    "lr_supports_at_one": "likelihood_ratio",
+    "lr_contradicts_above_one": "likelihood_ratio",
+    "prior_on_a_goal": "prior is only valid on observation and hypothesis nodes",
     "removed_edge_reasoning": "reasoning was removed; use the optional note",
 }
 
@@ -76,7 +95,7 @@ INVALID_PARTS = {
 @pytest.mark.parametrize("invalid_part", sorted(INVALID_PARTS))
 def test_invalid_patch_does_not_modify_state(tmp_path, invalid_part):
     state = starter_state("default")
-    state["nodes"].append({"id": "E0", "type": "observation", "text": "Existing observation", "score": 4})
+    state["nodes"].append({"id": "E0", "type": "observation", "text": "Existing observation", "prior": 0.8})
     state_path = tmp_path / "state.json"
     patch_path = tmp_path / "patch.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -92,7 +111,7 @@ def test_invalid_patch_does_not_modify_state(tmp_path, invalid_part):
 
 def test_inherited_candidate_applies_atomically(tmp_path):
     state = starter_state("default")
-    state["nodes"].append({"id": "A2", "type": "hypothesis", "text": "Existing premise", "score": 3})
+    state["nodes"].append({"id": "A2", "type": "hypothesis", "text": "Existing premise", "prior": 0.5})
     state_path = tmp_path / "state.json"
     patch_path = tmp_path / "patch.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
