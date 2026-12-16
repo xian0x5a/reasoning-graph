@@ -304,6 +304,43 @@ class GroundedPathTests(unittest.TestCase):
             self.assertEqual(audit.returncode, 1, audit.stdout)
             self.assertIn("H1", audit.stderr)
 
+    def test_algebraically_balanced_evidence_fails_grounding(self) -> None:
+        # log(10) + log(0.1) and log(10) + log(0.2) + log(0.5) leave positive float residuals (~4.4e-16)
+        # that must not pass grounding.
+        cases = [
+            (
+                "two-edge-cancel",
+                [{"id": "O2", "type": "observation", "text": "Counter signal", "source": "logs"}],
+                [
+                    self.edge("O1", "H1", "supports", likelihood_ratio=10),
+                    self.edge("O2", "H1", "contradicts", likelihood_ratio=0.1),
+                ],
+            ),
+            (
+                "three-edge-cancel",
+                [
+                    {"id": "O2", "type": "observation", "text": "Counter signal 1", "source": "logs"},
+                    {"id": "O3", "type": "observation", "text": "Counter signal 2", "source": "logs"},
+                ],
+                [
+                    self.edge("O1", "H1", "supports", likelihood_ratio=10),
+                    self.edge("O2", "H1", "contradicts", likelihood_ratio=0.2),
+                    self.edge("O3", "H1", "contradicts", likelihood_ratio=0.5),
+                ],
+            ),
+        ]
+        for label, extra_nodes, evidence_edges in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp_dir:
+                state_path = self.recorded_state(
+                    tmp_dir,
+                    [self.hypothesis("H1", 0.5), *extra_nodes],
+                    [*evidence_edges, self.edge("H1", "CS1", "premise_of")],
+                )
+                audit = self.audit(state_path)
+                self.assertEqual(audit.returncode, 1, audit.stdout)
+                self.assertIn("H1", audit.stderr)
+                self.assertIn("grounded", audit.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

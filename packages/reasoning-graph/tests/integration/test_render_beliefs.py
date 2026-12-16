@@ -130,6 +130,21 @@ def test_details_separate_effective_belief_from_authored_inputs():
     assert state == original
 
 
+def test_detail_cards_show_exact_prior_only_when_clamped():
+    state = {
+        "nodes": [
+            {"id": "H_LOW", "type": "hypothesis", "text": "Very unlikely", "prior": 0.004},
+            {"id": "H_MID", "type": "hypothesis", "text": "Ordinary claim", "prior": 0.7},
+            {"id": "H_HIGH", "type": "hypothesis", "text": "Near certain", "prior": 0.999},
+        ],
+        "edges": [],
+    }
+    cards = node_detail_cards(state)
+    assert "<span>Prior: &lt;1% (0.004)</span>" in detail_card(cards, "H_LOW")
+    assert "<span>Prior: 70%</span>" in detail_card(cards, "H_MID")
+    assert "<span>Prior: &gt;99% (0.999)</span>" in detail_card(cards, "H_HIGH")
+
+
 @pytest.mark.parametrize("render_mode", ["mermaid", "offline"])
 def test_html_report_keeps_labels_and_details_consistent(render_mode):
     state = report_state(support=True)
@@ -279,9 +294,11 @@ def test_belief_is_shown_as_a_whole_percent(probability, shown):
 @pytest.mark.parametrize("relation,weight,expected", [
     ("supports", None, "×2"),
     ("supports", 3, "×3"),
+    ("supports", 999.6, "×1000"),
     ("supports", 1000, "×1000"),
     ("contradicts", None, "÷2"),
     ("contradicts", 0.2, "÷5"),
+    ("contradicts", 1 / 999.6, "÷1000"),
     ("contradicts", 0.001, "÷1000"),
     ("premise_of", 0.85, "joint 85%"),
     ("premise_of", 0.001, "joint <1%"),

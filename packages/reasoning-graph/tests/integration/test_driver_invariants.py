@@ -95,6 +95,10 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
                 self.assertTrue(
                     any("schema $.nodes[2].prior: number must be finite" in error for error in result.errors)
                 )
+                self.assertTrue(
+                    any(not error.startswith("schema ") and "prior must be finite" in error for error in result.errors),
+                    result.errors,
+                )
 
     def test_validator_reports_invalid_prior_without_throwing(self) -> None:
         state = self.base_state()
@@ -103,7 +107,10 @@ class ReasoningGraphCostInvariantTests(unittest.TestCase):
         result = validate_state(state)
 
         self.assertFalse(result.ok)
-        self.assertTrue(any("prior" in error for error in result.errors))
+        self.assertTrue(
+            any(not error.startswith("schema ") and "prior must be a finite number" in error for error in result.errors),
+            result.errors,
+        )
 
     def test_state_serialization_rejects_non_finite_values_before_writing(self) -> None:
         output = io.StringIO()

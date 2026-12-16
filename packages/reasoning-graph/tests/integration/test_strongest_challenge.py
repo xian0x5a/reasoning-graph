@@ -14,6 +14,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = PACKAGE_ROOT.parents[1]
 sys.path.insert(0, str(PACKAGE_ROOT / "src"))
 
+from reasoning_graph.costs import strongest_challenges
 from reasoning_graph.mermaid import to_mermaid
 from reasoning_graph.page import html_document
 from reasoning_graph.validation import validate_state
@@ -118,9 +119,10 @@ def test_multiple_strong_contradictions_show_strongest_divisor_and_group_ties() 
 @pytest.mark.parametrize("render_mode", RENDER_MODES)
 @pytest.mark.parametrize("contradiction", [
     edge("O1", "H1", "contradicts", likelihood_ratio=0.25),
+    edge("O1", "H1", "contradicts", likelihood_ratio=0.2001),
     # A claim source divides by less than its ratio says, scaled by its own belief.
     edge("CS1", "H1", "contradicts", likelihood_ratio=0.05),
-], ids=["weaker-than-div5", "claim-source"])
+], ids=["weaker-than-div5", "just-above-0.2", "claim-source"])
 def test_a_contradiction_weaker_than_div5_or_from_a_claim_gives_no_mark(render_mode: str, contradiction: dict) -> None:
     state = state_with(contradiction) if contradiction["from"] != "CS1" else claim_contradiction_state()
     mermaid = to_mermaid(state)
@@ -129,6 +131,18 @@ def test_a_contradiction_weaker_than_div5_or_from_a_claim_gives_no_mark(render_m
     assert "÷5 by" not in mermaid + document
     assert "÷20 by" not in mermaid + document
     assert "Strongest against" not in document
+
+
+def test_strongest_challenges_rejects_overflowing_integer_ratio_with_value_error() -> None:
+    state = {
+        "nodes": [
+            {"id": "O1", "type": "observation", "text": "Observation"},
+            {"id": "H1", "type": "hypothesis", "text": "Claim"},
+        ],
+        "edges": [edge("O1", "H1", "contradicts", likelihood_ratio=10**400)],
+    }
+    with pytest.raises(ValueError, match="finite number"):
+        strongest_challenges(state)
 
 
 @pytest.mark.parametrize("render_mode", RENDER_MODES)

@@ -29,10 +29,41 @@ REMOVED_EDGE_FIELDS = {"score": 3, "likelihood": {"if_target_true": 0.8, "if_tar
 CLAIM_TYPES = ("hypothesis", "observation")
 PRIOR_FREE_TYPES = ("goal", "constraint", "test")
 EVIDENCE_EDGE_TYPES = ("contradicts", "supports")
-INVALID_PRIORS_JSON = [0, 0.0, 1, 1.0, -0.5, 1.5, True, False, "0.5", None]
+INVALID_PRIORS_JSON = [
+    (0, "prior must be in (0, 1)"),
+    (0.0, "prior must be in (0, 1)"),
+    (1, "prior must be in (0, 1)"),
+    (1.0, "prior must be in (0, 1)"),
+    (-0.5, "prior must be in (0, 1)"),
+    (1.5, "prior must be in (0, 1)"),
+    (True, "prior must be a finite number"),
+    (False, "prior must be a finite number"),
+    ("0.5", "prior must be a finite number"),
+    (None, "prior must be a finite number"),
+]
 INVALID_PRIORS_NONFINITE = [float("nan"), float("inf"), float("-inf")]
-INVALID_SUPPORTS_LR_JSON = [0, -2, 0.5, 1, 1.0, True, False, "2", None]
-INVALID_CONTRADICTS_LR_JSON = [0, -0.5, 1, 1.0, 2, True, False, "0.5", None]
+INVALID_SUPPORTS_LR_JSON = [
+    (0, "likelihood_ratio for supports must be > 1"),
+    (-2, "likelihood_ratio for supports must be > 1"),
+    (0.5, "likelihood_ratio for supports must be > 1"),
+    (1, "likelihood_ratio for supports must be > 1"),
+    (1.0, "likelihood_ratio for supports must be > 1"),
+    (True, "likelihood_ratio must be a finite number"),
+    (False, "likelihood_ratio must be a finite number"),
+    ("2", "likelihood_ratio must be a finite number"),
+    (None, "likelihood_ratio must be a finite number"),
+]
+INVALID_CONTRADICTS_LR_JSON = [
+    (0, "likelihood_ratio for contradicts must be in (0, 1)"),
+    (-0.5, "likelihood_ratio for contradicts must be in (0, 1)"),
+    (1, "likelihood_ratio for contradicts must be in (0, 1)"),
+    (1.0, "likelihood_ratio for contradicts must be in (0, 1)"),
+    (2, "likelihood_ratio for contradicts must be in (0, 1)"),
+    (True, "likelihood_ratio must be a finite number"),
+    (False, "likelihood_ratio must be a finite number"),
+    ("0.5", "likelihood_ratio must be a finite number"),
+    (None, "likelihood_ratio must be a finite number"),
+]
 
 
 def build_node(node_type: str, **extra: object) -> dict:
@@ -79,12 +110,13 @@ def test_prior_free_types_reject_a_prior(node_type):
     assert any("prior is only valid on" in error for error in prior_errors(state_with(node_type, prior=0.5)))
 
 
-@pytest.mark.parametrize("value", INVALID_PRIORS_JSON)
+@pytest.mark.parametrize("value,expected_error", INVALID_PRIORS_JSON)
 @pytest.mark.parametrize("node_type", CLAIM_TYPES)
-def test_claim_prior_outside_open_unit_interval_is_rejected(node_type, value):
-    assert state_schema_errors(state_with(node_type, prior=value))
-    result = validate_state(state_with(node_type, prior=value))
-    assert any("prior" in error for error in result.errors), result.errors
+def test_claim_prior_outside_open_unit_interval_is_rejected(node_type, value, expected_error):
+    state = state_with(node_type, prior=value)
+    assert state_schema_errors(state)
+    result = validate_state(state)
+    assert any(not error.startswith("schema ") and expected_error in error for error in result.errors), result.errors
 
 
 @pytest.mark.parametrize("value", INVALID_PRIORS_NONFINITE)
@@ -93,8 +125,8 @@ def test_nonfinite_claim_prior_is_rejected(node_type, value):
     state = state_with(node_type, prior=value)
     result = validate_state(state)
     assert not result.ok
-    assert any("prior" in error for error in result.errors), result.errors
-    with pytest.raises(ValueError, match="prior"):
+    assert any(not error.startswith("schema ") and "prior must be finite" in error for error in result.errors), result.errors
+    with pytest.raises(ValueError, match="prior must be finite"):
         node_effective_truth_costs(state)
 
 
@@ -114,20 +146,20 @@ def test_contradicts_edge_accepts_likelihood_ratio_in_open_unit_interval(lr):
     assert validate_state(state).ok
 
 
-@pytest.mark.parametrize("value", INVALID_SUPPORTS_LR_JSON)
-def test_invalid_supports_likelihood_ratio_is_rejected(value):
+@pytest.mark.parametrize("value,expected_error", INVALID_SUPPORTS_LR_JSON)
+def test_invalid_supports_likelihood_ratio_is_rejected(value, expected_error):
     state = evidence_state("supports", likelihood_ratio=value)
     assert state_schema_errors(state)
     result = validate_state(state)
-    assert any("likelihood_ratio" in error for error in result.errors), result.errors
+    assert any(not error.startswith("schema ") and expected_error in error for error in result.errors), result.errors
 
 
-@pytest.mark.parametrize("value", INVALID_CONTRADICTS_LR_JSON)
-def test_invalid_contradicts_likelihood_ratio_is_rejected(value):
+@pytest.mark.parametrize("value,expected_error", INVALID_CONTRADICTS_LR_JSON)
+def test_invalid_contradicts_likelihood_ratio_is_rejected(value, expected_error):
     state = evidence_state("contradicts", likelihood_ratio=value)
     assert state_schema_errors(state)
     result = validate_state(state)
-    assert any("likelihood_ratio" in error for error in result.errors), result.errors
+    assert any(not error.startswith("schema ") and expected_error in error for error in result.errors), result.errors
 
 
 @pytest.mark.parametrize("value", INVALID_PRIORS_NONFINITE)
@@ -136,9 +168,20 @@ def test_nonfinite_edge_likelihood_ratio_is_rejected(edge_type, value):
     state = evidence_state(edge_type, likelihood_ratio=value)
     result = validate_state(state)
     assert not result.ok
-    assert any("likelihood_ratio" in error for error in result.errors), result.errors
-    with pytest.raises(ValueError, match="likelihood_ratio"):
+    assert any(not error.startswith("schema ") and "likelihood_ratio must be finite" in error for error in result.errors), result.errors
+    with pytest.raises(ValueError, match="likelihood_ratio must be finite"):
         node_effective_truth_costs(state)
+
+
+@pytest.mark.parametrize("state,expected_error", [
+    (state_with("hypothesis", prior=1), r"prior must be in \(0, 1\)"),
+    (state_with("hypothesis", prior=0), r"prior must be in \(0, 1\)"),
+    (evidence_state("supports", likelihood_ratio=1), r"likelihood_ratio for supports must be > 1"),
+    (evidence_state("contradicts", likelihood_ratio=1), r"likelihood_ratio for contradicts must be in \(0, 1\)"),
+], ids=["prior-1", "prior-0", "supports-lr-1", "contradicts-lr-1"])
+def test_mermaid_api_rejects_boundary_priors_and_ratios(state, expected_error):
+    with pytest.raises(ValueError, match=expected_error):
+        to_mermaid(state)
 
 
 @pytest.mark.parametrize("edge_type", sorted(set(EDGE_TYPES) - set(EVIDENCE_EDGE_TYPES)))

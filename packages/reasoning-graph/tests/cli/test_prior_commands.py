@@ -1,4 +1,4 @@
-"""Record rejects score and anchoring violations without touching state."""
+"""Record rejects prior, ratio, factor-weight, and anchoring violations without touching state."""
 
 import json
 import subprocess
@@ -66,6 +66,20 @@ def patch_for(invalid_part: str) -> dict:
         patch["edges"].append({"from": "E2", "to": "A2", "type": "contradicts", "likelihood_ratio": 2})
     elif invalid_part == "prior_on_a_goal":
         patch["update_nodes"] = [{"id": "G1", "set": {"prior": 0.5}}]
+    elif invalid_part == "factor_supports_missing_weight":
+        patch["edges"].append({"from": "E0", "to": "A2", "type": "supports"})
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports"})
+        patch["factors"] = [{"id": "F1", "edges": ["E0-A2", "E2-A2"]}]
+    elif invalid_part == "factor_premise_missing_weight":
+        patch["factors"] = [{"id": "F1", "edges": ["A2-D1", "E2-D1"]}]
+    elif invalid_part == "factor_supports_both_weights":
+        patch["edges"].append({"from": "E0", "to": "A2", "type": "supports"})
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports"})
+        patch["factors"] = [{"id": "F1", "edges": ["E0-A2", "E2-A2"], "likelihood_ratio": 3, "joint_probability": 0.8}]
+    elif invalid_part == "factor_supports_lr_one":
+        patch["edges"].append({"from": "E0", "to": "A2", "type": "supports"})
+        patch["edges"].append({"from": "E2", "to": "A2", "type": "supports"})
+        patch["factors"] = [{"id": "F1", "edges": ["E0-A2", "E2-A2"], "likelihood_ratio": 1}]
     else:  # removed_edge_reasoning
         patch["edges"][0]["reasoning"] = "The conclusion rests on this premise."
     return patch
@@ -81,13 +95,17 @@ INVALID_PARTS = {
     "removed_factor_score": "score was removed",
     "update_score": "score was removed; use prior",
     "update_posterior": "posterior was removed; use prior",
-    "prior_at_one": "prior",
-    "prior_at_zero": "prior",
-    "prior_bool": "prior",
+    "prior_at_one": "prior must be in (0, 1)",
+    "prior_at_zero": "prior must be in (0, 1)",
+    "prior_bool": "prior must be a finite number",
     "lr_on_a_premise_edge": "likelihood_ratio is only valid on supports/contradicts edges",
-    "lr_supports_at_one": "likelihood_ratio",
-    "lr_contradicts_above_one": "likelihood_ratio",
+    "lr_supports_at_one": "likelihood_ratio for supports must be > 1",
+    "lr_contradicts_above_one": "likelihood_ratio for contradicts must be in (0, 1)",
     "prior_on_a_goal": "prior is only valid on observation and hypothesis nodes",
+    "factor_supports_missing_weight": "factors[0].likelihood_ratio is required for a supports group",
+    "factor_premise_missing_weight": "factors[0].joint_probability is required for a premise_of group",
+    "factor_supports_both_weights": "factors[0]: supports group takes likelihood_ratio, not joint_probability",
+    "factor_supports_lr_one": "factors[0].likelihood_ratio for supports must be > 1",
     "removed_edge_reasoning": "reasoning was removed; use the optional note",
 }
 
@@ -106,7 +124,37 @@ def test_invalid_patch_does_not_modify_state(tmp_path, invalid_part):
     result = run("record", str(state_path), "--patch", str(patch_path))
     assert result.returncode != 0
     assert INVALID_PARTS[invalid_part] in result.stderr
+    if invalid_part.startswith("factor_"):
+        assert "is not valid under any of the given schemas" not in result.stderr
     assert state_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("state,expected_error", [
+    (
+        {"nodes": [{"id": "H1", "type": "hypothesis", "text": "Claim", "prior": 1}], "edges": []},
+        "prior must be in (0, 1)",
+    ),
+    (
+        {"nodes": [{"id": "H1", "type": "hypothesis", "text": "Claim", "prior": 0}], "edges": []},
+        "prior must be in (0, 1)",
+    ),
+    (
+        {
+            "nodes": [
+                {"id": "O1", "type": "observation", "text": "Signal"},
+                {"id": "H1", "type": "hypothesis", "text": "Claim"},
+            ],
+            "edges": [{"from": "O1", "to": "H1", "type": "supports", "likelihood_ratio": 1}],
+        },
+        "likelihood_ratio for supports must be > 1",
+    ),
+], ids=["prior-1", "prior-0", "supports-lr-1"])
+def test_mermaid_cli_rejects_boundary_priors_and_ratios(tmp_path, state, expected_error):
+    state_path = tmp_path / "state.json"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    result = run("mermaid", str(state_path))
+    assert result.returncode != 0
+    assert expected_error in result.stderr
 
 
 def test_inherited_candidate_applies_atomically(tmp_path):

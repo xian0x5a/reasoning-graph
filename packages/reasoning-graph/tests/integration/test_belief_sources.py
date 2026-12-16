@@ -181,6 +181,39 @@ def test_extreme_priors_and_ratios_stay_numerically_finite():
         assert cost >= 0.0
         prob = probability_from_cost(cost)
         assert math.isfinite(prob) and 0.0 <= prob <= 1.0
+    # H_SAT is saturated (source_cost == 0), so its 1e-300 contradiction and 1e300 support act at full strength.
+    assert costs["H_SAT"] == 0.0
+    assert costs["H_TARGET_CONTRA"] == pytest.approx(300 * math.log(10))
+    assert costs["H_TARGET_SUPP"] == pytest.approx(0.0, abs=1e-12)
+    assert costs["H_LOW"] == pytest.approx(32 * math.log(10))
+
+
+def test_near_certain_and_high_prior_claim_sources_scale_extreme_ratios_accurately():
+    state = {
+        "nodes": [
+            {"id": "O1", "type": "observation", "text": "Overwhelming evidence"},
+            # One 1e300 support from prior 0.5 leaves source_cost = log1p(1e-300) > 0, just short of saturation.
+            {"id": "H_NEAR_CERT", "type": "hypothesis", "text": "Near-certain claim"},
+            {"id": "H_HIGH_PRIOR", "type": "hypothesis", "text": "High-prior claim", "prior": 0.999999},
+            {"id": "H_FROM_NEAR_CONTRA", "type": "hypothesis", "text": "Contradicted by near-certain claim"},
+            {"id": "H_FROM_NEAR_SUPP", "type": "hypothesis", "text": "Supported by near-certain claim"},
+            {"id": "H_FROM_HIGH_CONTRA", "type": "hypothesis", "text": "Contradicted by high-prior claim"},
+        ],
+        "edges": [
+            edge("O1", "H_NEAR_CERT", "supports", likelihood_ratio=1e300),
+            edge("H_NEAR_CERT", "H_FROM_NEAR_CONTRA", "contradicts", likelihood_ratio=1e-300),
+            edge("H_NEAR_CERT", "H_FROM_NEAR_SUPP", "supports", likelihood_ratio=1e300),
+            edge("H_HIGH_PRIOR", "H_FROM_HIGH_CONTRA", "contradicts", likelihood_ratio=1e-300),
+        ],
+    }
+    assert validate_state(state).ok
+    costs = node_effective_truth_costs(state)
+    # H_NEAR_CERT has 1 - b ≈ 1e-300, so (1 - b) + b * 1e-300 ≈ 2e-300 -> cost ≈ 300 * ln(10) - ln(2).
+    assert costs["H_NEAR_CERT"] > 0.0
+    assert costs["H_FROM_NEAR_CONTRA"] == pytest.approx(300 * math.log(10) - math.log(2))
+    assert costs["H_FROM_NEAR_SUPP"] == pytest.approx(0.0, abs=1e-12)
+    # H_HIGH_PRIOR has 1 - b = 1e-6, capping the 1e-300 contradiction at effective ratio ~1e-6 -> cost ≈ 6 * ln(10).
+    assert costs["H_FROM_HIGH_CONTRA"] == pytest.approx(6 * math.log(10), rel=1e-5)
 
 
 def hypothesis_evidence_state(source_nodes, source_edges, relation, likelihood_ratio):

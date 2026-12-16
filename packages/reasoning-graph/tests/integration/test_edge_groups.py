@@ -8,7 +8,7 @@ import pytest
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PACKAGE_ROOT / "src"))
 
-from reasoning_graph.costs import node_effective_truth_costs, probability_from_cost
+from reasoning_graph.costs import node_effective_truth_costs, probability_from_cost, resolve_edge_groups
 from reasoning_graph.schema_validation import patch_schema_errors, state_schema_errors
 from reasoning_graph.validation import validate_state
 
@@ -157,16 +157,16 @@ def invalid_groups():
         "ungroupable relation": (ungroupable_relation, "premise_of, supports, or contradicts"),
         "edge in two groups": (edge_in_two_groups, "edge O2-H1 is already grouped by F1"),
         "grouped edge with its own likelihood_ratio": (grouped_edge_with_its_own_lr, "edge O1-H1 is grouped by F1 and must not carry its own likelihood_ratio"),
-        "missing weight": (missing_weight, "likelihood_ratio"),
-        "supports group with lr < 1": (supports_group_with_wrong_direction_lr, "likelihood_ratio"),
-        "supports group with lr == 1": (supports_group_with_lr_one, "likelihood_ratio"),
-        "supports group with joint_probability": (supports_group_with_joint_probability, "joint_probability"),
-        "supports group with both weights": (supports_group_with_both_weights, "joint_probability"),
-        "contradicts group with lr > 1": (contradicts_group_with_wrong_direction_lr, "likelihood_ratio"),
-        "premise_of group with likelihood_ratio": (premise_group_with_lr, "joint_probability"),
-        "premise_of group with joint_probability == 1": (premise_group_with_invalid_joint_prob, "joint_probability"),
-        "premise_of group with bool joint_probability": (premise_group_with_bool_joint_prob, "joint_probability"),
-        "group with nonfinite likelihood_ratio": (group_with_nonfinite_lr, "likelihood_ratio"),
+        "missing weight": (missing_weight, "factors[0].likelihood_ratio is required for a supports group"),
+        "supports group with lr < 1": (supports_group_with_wrong_direction_lr, "factors[0].likelihood_ratio for supports must be > 1"),
+        "supports group with lr == 1": (supports_group_with_lr_one, "factors[0].likelihood_ratio for supports must be > 1"),
+        "supports group with joint_probability": (supports_group_with_joint_probability, "factors[0]: supports group takes likelihood_ratio, not joint_probability"),
+        "supports group with both weights": (supports_group_with_both_weights, "factors[0]: supports group takes likelihood_ratio, not joint_probability"),
+        "contradicts group with lr > 1": (contradicts_group_with_wrong_direction_lr, "factors[0].likelihood_ratio for contradicts must be in (0, 1)"),
+        "premise_of group with likelihood_ratio": (premise_group_with_lr, "factors[0].joint_probability is required for a premise_of group"),
+        "premise_of group with joint_probability == 1": (premise_group_with_invalid_joint_prob, "factors[0].joint_probability must be in (0, 1)"),
+        "premise_of group with bool joint_probability": (premise_group_with_bool_joint_prob, "joint_probability: True is not of type 'number'"),
+        "group with nonfinite likelihood_ratio": (group_with_nonfinite_lr, "factors[0].likelihood_ratio must be finite"),
     }
 
 
@@ -177,6 +177,13 @@ def test_invalid_group_is_rejected(label):
     edit(state)
     errors = errors_of(state)
     assert any(expected in error for error in errors), errors
+
+
+def test_resolve_edge_groups_rejects_bool_joint_probability_directly():
+    state = grouped_state("premise_of", joint_probability=True)
+    groups, errors = resolve_edge_groups(state)
+    assert groups == []
+    assert any("factors[0].joint_probability must be a finite number" in error for error in errors), errors
 
 
 @pytest.mark.parametrize("field,value,replacement", [

@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Direct priors and likelihood ratios
@@ -65,8 +65,8 @@ Out of scope:
 - [x] Core code & schema changes.
 - [x] Docs, examples, and ADR 0020.
 - [x] Independent test agent pass (570 passed, 141 subtests).
-- [ ] Independent review & fixes.
-- [ ] Final verification & plan closed.
+- [x] Independent review & fixes (Claude Fable 5.2 max: 0 blocking, 2 moderate, 5 minor code, 4 minor docs, 5 test gaps — all addressed; pre-existing follow-ups filed as issues #23 and #24).
+- [x] Final verification & plan closed (591 passed, 143 subtests).
 
 ## Surprises & Discoveries
 
@@ -84,4 +84,9 @@ Out of scope:
 
 ## Outcomes & Retrospective
 
-*(To be filled when closing the plan.)*
+- Replaced the 1–5 `score` encoding with direct `prior` in `(0, 1)`, Bayesian `likelihood_ratio` (`> 1` for `supports`, `(0, 1)` for `contradicts`), and explicit `joint_probability` / `likelihood_ratio` on `factors`, keeping defaults (`observation` `0.95`, `hypothesis` `0.5`, `supports` `2`, `contradicts` `0.5`), reader-only computed belief (ADR 0010), `rules_out` (ADR 0014), `exclusive_sets` (ADR 0015), and no authored prior on deduced claims (ADR 0016).
+- Documented the decision in `docs/adr/0020-direct-priors-and-likelihood-ratios.md`, superseded ADR 0009, amended ADRs 0014 and 0016, updated all skill docs, README, example patch, and `draft_plants.py`, and bumped package version to `0.5.0`.
+- Independent review caught two real regressions before shipping: floating-point log cancellation passing balanced evidence (`supports 10` + `contradicts 0.1`) in `audit`, and `factor` `oneOf` in JSON Schema hiding the clearer `resolve_edge_groups` missing-field error in `record`. Both were fixed and covered in the final test pass.
+- Pre-existing out-of-scope bugs noticed during review were filed as GitHub issues #23 (`answer_rank_notes` comparing raw costs instead of displayed percentages) and #24 (`test_commands.py` asserting untracked `.dotman-skip`).
+- Final suite: `591 passed, 143 subtests passed` (`uv --project packages/reasoning-graph run --group dev pytest packages/reasoning-graph/tests/cli packages/reasoning-graph/tests/integration -q`).
+- Deferred (out of scope): rebuilding README screenshots with Chrome.

@@ -137,6 +137,16 @@ class IndexFileTests(unittest.TestCase):
             }))
             self.assertIn("- F2 [O1-H3, O3-H3] joint 0.85 | note: Same shift", self.index(state_path))
 
+    def test_index_preserves_high_precision_priors_without_rounding_to_invalid_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            state_path = self.start(tmp_dir)
+            self.ok(self.record(state_path, {
+                "nodes": [{"id": "H4", "type": "hypothesis", "text": "Near-certain claim", "prior": 0.9999999}],
+            }))
+            index = self.index(state_path)
+            self.assertIn("- H4 hypothesis (prior 0.9999999): Near-certain claim", index)
+            self.assertNotIn("(prior 1)", index)
+
     def test_index_holds_no_quotes_and_no_computed_belief(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             index = self.index(self.start(tmp_dir))
