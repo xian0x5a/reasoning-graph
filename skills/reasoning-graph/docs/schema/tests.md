@@ -12,7 +12,7 @@ Use this page as the shape and example reference for `test` nodes. Usage policy 
 }
 ```
 
-A `test` node is a procedure, so it carries no score and no belief by itself. Its outcome is an `observation` node with its own score.
+A `test` node is a procedure, so it carries no `prior` and no belief by itself. Its outcome is an `observation` node with its own `prior` (default `0.95`).
 
 ## Result pattern
 
@@ -24,7 +24,7 @@ O9 --premise_of|supports|contradicts--> H1
 
 Result nodes are `observation` only: record what the test showed, not what it means. Link the result to the claim it tested, and to any conclusion drawn from it (a separate `hypothesis`), by the question under choosing the edge in `../../SKILL.md`.
 
-A result `observation` takes the default score 5. Lower it only when the reading itself is doubtful: a flaky script, OCR, a lossy transcription. Its evidence edges do not read that score, so put the same doubt into theirs (`../../SKILL.md`).
+A result `observation` takes the default `prior` `0.95`. Lower it only when the reading itself is doubtful: a flaky script, OCR, a lossy transcription. Its evidence edges do not read that prior, so put the same doubt into their `likelihood_ratio` (`../../SKILL.md`).
 
 ## Examples
 
@@ -67,7 +67,7 @@ A result `observation` takes the default score 5. Lower it only when the reading
   ],
   "edges": [
     {"from": "T2", "to": "O2", "type": "yields"},
-    {"from": "O2", "to": "H1", "type": "supports", "score": 2, "note": "A restart rereads the config, but it also clears caches, so a stale cache fits too."}
+    {"from": "O2", "to": "H1", "type": "supports", "likelihood_ratio": 1.5, "note": "A restart rereads the config, but it also clears caches, so a stale cache fits too."}
   ]
 }
 ```
@@ -119,7 +119,7 @@ A check that ran but did not settle anything (inconclusive, blocked, failed, or 
 ## Validation checklist
 
 - Tests carry no belief by themselves.
-- Test nodes carry no score; score the result observation instead.
+- Test nodes carry no `prior`; set `prior` on the result observation instead.
 - Result nodes are `observation` only; a conclusion is a separate `hypothesis`.
 - Result observations, not test nodes, prove, support, or contradict claims.
 - Use `test --yields--> observation` for recorded outcomes.

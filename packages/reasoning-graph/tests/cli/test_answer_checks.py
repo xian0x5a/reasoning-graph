@@ -31,22 +31,22 @@ def write_json(path: Path, payload: dict) -> Path:
 ROOM_SEED = {
     "nodes": [
         {"id": "E1", "type": "observation", "text": "Room 1 shows eight windows with tinted panes", "source": "room page"},
-        {"id": "A1", "type": "hypothesis", "text": "The panes are Braille cells", "score": 3},
+        {"id": "A1", "type": "hypothesis", "text": "The panes are Braille cells", "prior": 0.5},
         {"id": "T1", "type": "test", "text": "Decode the panes as Braille and probe the URL"},
     ],
     "edges": [
-        {"from": "E1", "to": "A1", "type": "supports", "score": 3},
+        {"from": "E1", "to": "A1", "type": "supports", "likelihood_ratio": 2},
         {"from": "A1", "to": "T1", "type": "prompts"},
     ],
 }
 
 ROOM_ONE_SOLVED = {
     "nodes": [
-        {"id": "E2", "type": "observation", "text": "Braille decode reads TWOSIGNS and the URL returns 200", "source": "probe", "score": 5},
+        {"id": "E2", "type": "observation", "text": "Braille decode reads TWOSIGNS and the URL returns 200", "source": "probe", "prior": 0.95},
         {"id": "CS1", "type": "hypothesis", "text": "TwoSigns"},
         {"id": "G2", "type": "goal", "text": "Find the next URL path under /TwoSigns/"},
         {"id": "E3", "type": "observation", "text": "Room 2 shows a waveform image", "source": "room page"},
-        {"id": "A2", "type": "hypothesis", "text": "The waveform encodes 5-bit characters", "score": 3},
+        {"id": "A2", "type": "hypothesis", "text": "The waveform encodes 5-bit characters", "prior": 0.5},
         {"id": "T2", "type": "test", "text": "Decode the waveform and probe the URL"},
     ],
     "edges": [
@@ -54,7 +54,7 @@ ROOM_ONE_SOLVED = {
         {"from": "E2", "to": "CS1", "type": "premise_of"},
         {"from": "CS1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
         {"from": "G1", "to": "G2", "type": "requires"},
-        {"from": "E3", "to": "A2", "type": "supports", "score": 2},
+        {"from": "E3", "to": "A2", "type": "supports", "likelihood_ratio": 1.5},
         {"from": "A2", "to": "T2", "type": "prompts"},
     ],
     "answer": "CS1",
@@ -139,10 +139,10 @@ class StrictTestResultTests(SpookyManorFlow):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.start_trail(tmp_dir)
             result = self.record(tmp_dir, state_path, "conclusion", {
-                "nodes": [{"id": "H1", "type": "hypothesis", "text": "The tracks are not ITA2", "score": 5}],
+                "nodes": [{"id": "H1", "type": "hypothesis", "text": "The tracks are not ITA2", "prior": 0.9}],
                 "edges": [
                     {"from": "T2", "to": "H1", "type": "yields"},
-                    {"from": "H1", "to": "A2", "type": "contradicts", "score": 4},
+                    {"from": "H1", "to": "A2", "type": "contradicts", "likelihood_ratio": 0.3},
                 ],
             })
 
@@ -157,16 +157,16 @@ class GroundedPathTests(unittest.TestCase):
     def ok(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def recorded_state(self, tmp_dir: str, nodes: list[dict], edges: list[dict], candidate_score: int | None = None) -> Path:
+    def recorded_state(self, tmp_dir: str, nodes: list[dict], edges: list[dict], candidate_prior: float | None = None) -> Path:
         state_path = Path(tmp_dir) / "state.json"
         self.ok(run_cli("init", "--goal", "Explain the failure", "-o", str(state_path)))
         patch = {
             "answer": "CS1",
             "nodes": [
                 {"id": "T1", "type": "test", "text": "Probe the system"},
-                {"id": "O1", "type": "observation", "text": "Probe output", "source": "probe", "score": 5},
+                {"id": "O1", "type": "observation", "text": "Probe output", "source": "probe", "prior": 0.95},
                 {"id": "CS1", "type": "hypothesis", "text": "Root cause"}
-                | ({"score": candidate_score} if candidate_score is not None else {}),
+                | ({"prior": candidate_prior} if candidate_prior is not None else {}),
                 *nodes,
             ],
             "edges": [
@@ -182,36 +182,36 @@ class GroundedPathTests(unittest.TestCase):
         return run_cli("audit", str(state_path))
 
     @staticmethod
-    def hypothesis(node_id: str, score: int | None = None) -> dict:
+    def hypothesis(node_id: str, prior: float | None = None) -> dict:
         node = {"id": node_id, "type": "hypothesis", "text": f"Claim {node_id}"}
-        if score is not None:
-            node["score"] = score
+        if prior is not None:
+            node["prior"] = prior
         return node
 
     @staticmethod
-    def edge(source: str, target: str, edge_type: str, **extra: int) -> dict:
+    def edge(source: str, target: str, edge_type: str, **extra: float) -> dict:
         return {"from": source, "to": target, "type": edge_type, **extra}
 
-    def test_score_only_hypothesis_fails_the_answer(self) -> None:
+    def test_prior_only_hypothesis_fails_the_answer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            state_path = self.recorded_state(tmp_dir, [self.hypothesis("H1", 5)], [self.edge("H1", "CS1", "premise_of")])
+            state_path = self.recorded_state(tmp_dir, [self.hypothesis("H1", 0.9)], [self.edge("H1", "CS1", "premise_of")])
 
             audit = self.audit(state_path)
             self.assertEqual(audit.returncode, 1, audit.stdout)
             self.assertIn("H1", audit.stderr)
             self.assertIn("grounded", audit.stderr)
 
-    def test_score_only_path_passes_once_the_claim_is_withdrawn(self) -> None:
+    def test_prior_only_path_passes_once_the_claim_is_withdrawn(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            state_path = self.recorded_state(tmp_dir, [self.hypothesis("H1", 5)], [self.edge("H1", "CS1", "premise_of")])
+            state_path = self.recorded_state(tmp_dir, [self.hypothesis("H1", 0.9)], [self.edge("H1", "CS1", "premise_of")])
             patch_path = write_json(Path(tmp_dir) / "withdraw.json", {"answer": ""})
             self.ok(run_cli("record", str(state_path), "--patch", str(patch_path)))
 
             self.ok(self.audit(state_path))
 
-    def test_score_only_candidate_fails_the_answer(self) -> None:
+    def test_prior_only_candidate_fails_the_answer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            state_path = self.recorded_state(tmp_dir, [], [], candidate_score=5)
+            state_path = self.recorded_state(tmp_dir, [], [], candidate_prior=0.9)
 
             audit = self.audit(state_path)
             self.assertEqual(audit.returncode, 1, audit.stdout)
@@ -221,8 +221,8 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 5)],
-                [self.edge("O1", "H1", "contradicts", score=1), self.edge("H1", "CS1", "premise_of")],
+                [self.hypothesis("H1", 0.9)],
+                [self.edge("O1", "H1", "contradicts", likelihood_ratio=0.8), self.edge("H1", "CS1", "premise_of")],
             )
             audit = self.audit(state_path)
             self.assertEqual(audit.returncode, 1, audit.stdout)
@@ -232,10 +232,10 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 3), {"id": "O2", "type": "observation", "text": "Odd log line", "source": "logs", "score": 5}],
+                [self.hypothesis("H1", 0.5), {"id": "O2", "type": "observation", "text": "Odd log line", "source": "logs", "prior": 0.95}],
                 [
-                    self.edge("O1", "H1", "supports", score=5),
-                    self.edge("O2", "H1", "contradicts", score=1),
+                    self.edge("O1", "H1", "supports", likelihood_ratio=5),
+                    self.edge("O2", "H1", "contradicts", likelihood_ratio=0.8),
                     self.edge("H1", "CS1", "premise_of"),
                 ],
             )
@@ -245,10 +245,10 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 3), self.hypothesis("H2", 3)],
+                [self.hypothesis("H1", 0.5), self.hypothesis("H2", 0.5)],
                 [
-                    self.edge("O1", "H2", "contradicts", score=5),
-                    self.edge("O1", "H1", "supports", score=5),
+                    self.edge("O1", "H2", "contradicts", likelihood_ratio=0.2),
+                    self.edge("O1", "H1", "supports", likelihood_ratio=5),
                     self.edge("H1", "CS1", "premise_of"),
                 ],
             )
@@ -262,7 +262,7 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             mixed = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H0", 5), self.hypothesis("H1")],
+                [self.hypothesis("H0", 0.9), self.hypothesis("H1")],
                 [self.edge("O1", "H1", "premise_of"), self.edge("H0", "H1", "premise_of"), self.edge("H1", "CS1", "premise_of")],
             )
             audit = self.audit(mixed)
@@ -273,8 +273,8 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 3), self.hypothesis("H2", 5)],
-                [self.edge("H2", "H1", "supports", score=5), self.edge("H1", "CS1", "premise_of")],
+                [self.hypothesis("H1", 0.5), self.hypothesis("H2", 0.9)],
+                [self.edge("H2", "H1", "supports", likelihood_ratio=5), self.edge("H1", "CS1", "premise_of")],
             )
             audit = self.audit(state_path)
             self.assertEqual(audit.returncode, 1, audit.stdout)
@@ -284,8 +284,8 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 3), self.hypothesis("H2")],
-                [self.edge("O1", "H2", "premise_of"), self.edge("H2", "H1", "supports", score=5), self.edge("H1", "CS1", "premise_of")],
+                [self.hypothesis("H1", 0.5), self.hypothesis("H2")],
+                [self.edge("O1", "H2", "premise_of"), self.edge("H2", "H1", "supports", likelihood_ratio=5), self.edge("H1", "CS1", "premise_of")],
             )
             self.ok(self.audit(state_path))
 
@@ -293,16 +293,53 @@ class GroundedPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = self.recorded_state(
                 tmp_dir,
-                [self.hypothesis("H1", 5), self.hypothesis("H2", 3)],
+                [self.hypothesis("H1", 0.9), self.hypothesis("H2", 0.5)],
                 [
-                    self.edge("O1", "H1", "supports", score=3),
-                    self.edge("H2", "H1", "contradicts", score=5),
+                    self.edge("O1", "H1", "supports", likelihood_ratio=2),
+                    self.edge("H2", "H1", "contradicts", likelihood_ratio=0.2),
                     self.edge("H1", "CS1", "premise_of"),
                 ],
             )
             audit = self.audit(state_path)
             self.assertEqual(audit.returncode, 1, audit.stdout)
             self.assertIn("H1", audit.stderr)
+
+    def test_algebraically_balanced_evidence_fails_grounding(self) -> None:
+        # log(10) + log(0.1) and log(10) + log(0.2) + log(0.5) leave positive float residuals (~4.4e-16)
+        # that must not pass grounding.
+        cases = [
+            (
+                "two-edge-cancel",
+                [{"id": "O2", "type": "observation", "text": "Counter signal", "source": "logs"}],
+                [
+                    self.edge("O1", "H1", "supports", likelihood_ratio=10),
+                    self.edge("O2", "H1", "contradicts", likelihood_ratio=0.1),
+                ],
+            ),
+            (
+                "three-edge-cancel",
+                [
+                    {"id": "O2", "type": "observation", "text": "Counter signal 1", "source": "logs"},
+                    {"id": "O3", "type": "observation", "text": "Counter signal 2", "source": "logs"},
+                ],
+                [
+                    self.edge("O1", "H1", "supports", likelihood_ratio=10),
+                    self.edge("O2", "H1", "contradicts", likelihood_ratio=0.2),
+                    self.edge("O3", "H1", "contradicts", likelihood_ratio=0.5),
+                ],
+            ),
+        ]
+        for label, extra_nodes, evidence_edges in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp_dir:
+                state_path = self.recorded_state(
+                    tmp_dir,
+                    [self.hypothesis("H1", 0.5), *extra_nodes],
+                    [*evidence_edges, self.edge("H1", "CS1", "premise_of")],
+                )
+                audit = self.audit(state_path)
+                self.assertEqual(audit.returncode, 1, audit.stdout)
+                self.assertIn("H1", audit.stderr)
+                self.assertIn("grounded", audit.stderr)
 
 
 if __name__ == "__main__":

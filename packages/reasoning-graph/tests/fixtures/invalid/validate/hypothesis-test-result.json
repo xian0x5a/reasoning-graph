@@ -13,7 +13,7 @@
       "id": "H1",
       "type": "hypothesis",
       "text": "The code is the room number",
-      "score": 3
+      "prior": 0.5
     },
     {
       "id": "T1",
@@ -24,7 +24,7 @@
       "id": "H2",
       "type": "hypothesis",
       "text": "The keypad rejects the room number",
-      "score": 5
+      "prior": 0.9
     },
     {
       "id": "O1",
@@ -53,7 +53,7 @@
       "from": "H2",
       "to": "H1",
       "type": "contradicts",
-      "score": 5
+      "likelihood_ratio": 0.2
     },
     {
       "from": "O1",

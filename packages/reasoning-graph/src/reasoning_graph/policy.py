@@ -248,7 +248,7 @@ def ungrounded_answer_messages(state: dict[str, Any]) -> list[str]:
         "name another candidate, or change that edge to contradicts if the rule-out was wrong"
         for candidate_id in sorted(ruled_out)
     ] + [
-        f"answer candidate {candidate_id} is not evidence-grounded; claims resting on scores alone: {', '.join(claims)}"
+        f"answer candidate {candidate_id} is not evidence-grounded; claims resting on priors alone: {', '.join(claims)}"
         for candidate_id, claims in ungrounded_claims_by_candidate(state, named - ruled_out).items()
     ]
 

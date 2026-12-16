@@ -1,4 +1,5 @@
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -27,8 +28,8 @@ PATCH_SCHEMA = PACKAGE_SRC_ROOT / "reasoning_graph" / "schemas" / "patch.schema.
 
 # A valid record patch against the fixture: one new observation supporting A1.
 FIXTURE_RECORD_PATCH = {
-    "nodes": [{"id": "O2", "type": "observation", "text": "Second symptom report", "score": 5}],
-    "edges": [{"from": "O2", "to": "A1", "type": "supports", "score": 3}],
+    "nodes": [{"id": "O2", "type": "observation", "text": "Second symptom report", "prior": 0.95}],
+    "edges": [{"from": "O2", "to": "A1", "type": "supports", "likelihood_ratio": 2}],
 }
 
 
@@ -105,11 +106,11 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
         emitted_schema = json.loads(result.stdout)
         patch = {
             "nodes": [
-                {"score": 3, "id": "A1", "type": "hypothesis", "text": "First"},
-                {"score": 3, "id": "A2", "type": "hypothesis", "text": "Second"},
+                {"prior": 0.5, "id": "A1", "type": "hypothesis", "text": "First"},
+                {"prior": 0.5, "id": "A2", "type": "hypothesis", "text": "Second"},
             ],
             "edges": [{"from": "A1", "to": "A2", "type": "supports"}],
-            "factors": [{"id": "F1", "edges": ["A1-A2", "E2"], "score": 3, "note": "Both rest on one reading."}],
+            "factors": [{"id": "F1", "edges": ["A1-A2", "E2"], "likelihood_ratio": 2, "note": "Both rest on one reading."}],
         }
 
         jsonschema.Draft202012Validator(emitted_schema).validate(patch)
@@ -183,8 +184,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
         patch_schema = json.loads(PATCH_SCHEMA.read_text(encoding="utf-8"))
         fixture_state = json.loads(FIXTURE.read_text(encoding="utf-8"))
         patch = {
-            "nodes": [{"id": "A3", "type": "hypothesis", "text": "Third cause", "score": 1}],
-            "update_nodes": [{"id": "A1", "set": {"score": 4}}],
+            "nodes": [{"id": "A3", "type": "hypothesis", "text": "Third cause", "prior": 0.1}],
+            "update_nodes": [{"id": "A1", "set": {"prior": 0.7}}],
             "edges": [{"from": "A3", "to": "CS1", "type": "supports"}],
         }
 
@@ -216,14 +217,14 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             patch_path = Path(tmp_dir) / "patch.json"
             state_path.write_text(
                 json.dumps({
-                    "nodes": [{"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 1}],
+                    "nodes": [{"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.1}],
                     "edges": [],
                 }),
                 encoding="utf-8",
             )
             patch_path.write_text(
                 json.dumps({
-                    "update_nodes": [{"id": "A1", "set": {"score": 4, "exhausted": True, "exhaustion_reason": "cheap checks complete"}}],
+                    "update_nodes": [{"id": "A1", "set": {"prior": 0.7, "exhausted": True, "exhaustion_reason": "cheap checks complete"}}],
                 }),
                 encoding="utf-8",
             )
@@ -232,7 +233,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             self.assertEqual(recorded.returncode, 0, recorded.stderr)
             updated = json.loads(state_path.read_text(encoding="utf-8"))
 
-            self.assertEqual(updated["nodes"][0]["score"], 4)
+            self.assertEqual(updated["nodes"][0]["prior"], 0.7)
             self.assertTrue(updated["nodes"][0]["exhausted"])
             self.assertEqual(updated["nodes"][0]["exhaustion_reason"], "cheap checks complete")
 
@@ -242,13 +243,13 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             patch_path = Path(tmp_dir) / "patch.json"
             state_path.write_text(
                 json.dumps({
-                    "nodes": [{"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 1}],
+                    "nodes": [{"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.1}],
                     "edges": [],
                 }),
                 encoding="utf-8",
             )
 
-            patch_path.write_text(json.dumps({"update_nodes": [{"id": "A2", "set": {"score": 3}}]}), encoding="utf-8")
+            patch_path.write_text(json.dumps({"update_nodes": [{"id": "A2", "set": {"prior": 0.5}}]}), encoding="utf-8")
             missing = self.run_cli("record", str(state_path), "--patch", str(patch_path))
             self.assertNotEqual(missing.returncode, 0, missing.stdout)
             self.assertIn("update_nodes id A2 does not exist", missing.stderr)
@@ -295,12 +296,12 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
 
             patch = {
                 "nodes": [
-                    {"id": "E1", "type": "observation", "text": "API error rate increased", "score": 5},
-                    {"id": "A1", "type": "hypothesis", "text": "Database latency is causing errors", "score": 2},
+                    {"id": "E1", "type": "observation", "text": "API error rate increased", "prior": 0.95},
+                    {"id": "A1", "type": "hypothesis", "text": "Database latency is causing errors", "prior": 0.3},
                     {"id": "T1", "type": "test", "text": "Check database latency metrics"},
                 ],
                 "edges": [
-                    {"from": "E1", "to": "A1", "type": "supports", "score": 3},
+                    {"from": "E1", "to": "A1", "type": "supports", "likelihood_ratio": 2},
                     {"from": "A1", "to": "T1", "type": "prompts"},
                 ],
             }
@@ -326,8 +327,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             evidence_state = {
                 "nodes": [
                     {"id": "G1", "type": "goal", "text": "Pick cause"},
-                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 3},
-                    {"id": "E1", "type": "observation", "text": "Observed mismatch", "score": 5},
+                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.5},
+                    {"id": "E1", "type": "observation", "text": "Observed mismatch", "prior": 0.95},
                     {"id": "CS1", "type": "hypothesis", "text": "Candidate"},
                 ],
                 "edges": [
@@ -362,7 +363,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             invalid_state = {
                 "nodes": [
                     {"id": "G1", "type": "goal", "text": "Pick cause"},
-                    {"id": "E1", "type": "observation", "text": "Observed mismatch", "score": 5},
+                    {"id": "E1", "type": "observation", "text": "Observed mismatch", "prior": 0.95},
                     {"id": "CS1", "type": "hypothesis", "text": "Candidate"},
                 ],
                 "edges": [
@@ -383,7 +384,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             state_path = Path(tmp_dir) / "prompts-edge-state.json"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 3},
+                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.5},
                     {"id": "T1", "type": "test", "text": "Check likely cause"},
                 ],
                 "edges": [{"from": "A1", "to": "T1", "type": "prompts"}],
@@ -394,7 +395,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             self.assertEqual(valid.returncode, 0, valid.stderr)
             self.assertEqual(valid.stdout.splitlines()[0], "no answer claimed")
 
-    def test_beliefs_use_evidence_scores(self) -> None:
+    def test_beliefs_use_evidence_likelihood_ratios(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = Path(tmp_dir) / "evidence-state.json"
             state = {
@@ -404,7 +405,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
                     {"id": "E2", "type": "observation", "text": "Negative signal"},
                 ],
                 "edges": [
-                    {"from": "E1", "to": "A1", "type": "supports", "score": 4},
+                    {"from": "E1", "to": "A1", "type": "supports", "likelihood_ratio": 3},
                     {"from": "E2", "to": "A1", "type": "contradicts"},
                 ],
             }
@@ -412,12 +413,12 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
 
             self.assertEqual(self.run_cli("audit", str(state_path)).returncode, 0)
             # Default odds 1 * ratio 3 * default ratio 1/2 = odds 1.5 => belief 0.6 => -ln(.6).
-            self.assertAlmostEqual(truth_cost(state, "A1"), 0.510826, places=6)
+            self.assertAlmostEqual(truth_cost(state, "A1"), -math.log(0.6), places=6)
 
     def test_beliefs_propagate_through_premises(self) -> None:
         state = {
             "nodes": [
-                {"id": "A1", "type": "hypothesis", "text": "Premise A", "score": 4},
+                {"id": "A1", "type": "hypothesis", "text": "Premise A", "prior": 0.7},
                 {"id": "E1", "type": "observation", "text": "Premise E"},
                 {"id": "D1", "type": "hypothesis", "text": "Derived from A and E"},
             ],
@@ -427,31 +428,31 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             ],
         }
 
-        self.assertAlmostEqual(truth_cost(state, "A1"), 0.356675, places=6)
-        # D1 truth is graph-derived from both premises: -ln(0.7 * 0.9).
-        self.assertAlmostEqual(truth_cost(state, "D1"), 0.462035, places=6)
+        self.assertAlmostEqual(truth_cost(state, "A1"), -math.log(0.7), places=6)
+        # D1 truth is graph-derived from both premises: -ln(0.7 * 0.95).
+        self.assertAlmostEqual(truth_cost(state, "D1"), -math.log(0.7 * 0.95), places=6)
 
     def test_beliefs_factor_replaces_correlated_likelihood_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             state_path = Path(tmp_dir) / "factor-likelihood-state.json"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 3},
-                    {"score": 5, "id": "E1", "type": "observation", "text": "Positive signal A"},
-                    {"score": 5, "id": "E2", "type": "observation", "text": "Positive signal B"},
-                    {"score": 5, "id": "E3", "type": "observation", "text": "Independent signal"},
+                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.5},
+                    {"prior": 0.95, "id": "E1", "type": "observation", "text": "Positive signal A"},
+                    {"prior": 0.95, "id": "E2", "type": "observation", "text": "Positive signal B"},
+                    {"prior": 0.95, "id": "E3", "type": "observation", "text": "Independent signal"},
                 ],
                 "edges": [
                     {"from": "E1", "to": "A1", "type": "supports"},
                     {"from": "E2", "to": "A1", "type": "supports"},
                     {"from": "E3", "to": "A1", "type": "supports"},
                 ],
-                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "score": 4, "note": "E1 and E2 are correlated, so they count once."}],
+                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "likelihood_ratio": 3, "note": "E1 and E2 are correlated, so they count once."}],
             }
             state_path.write_text(json.dumps(state), encoding="utf-8")
 
             # Default odds 1 * group ratio 3 * independent default ratio 2 = odds 6 => belief 6/7 => -ln(6/7).
-            self.assertAlmostEqual(truth_cost(state, "A1"), 0.154151, places=6)
+            self.assertAlmostEqual(truth_cost(state, "A1"), -math.log(6 / 7), places=6)
 
             valid = self.run_cli("audit", str(state_path))
             self.assertEqual(valid.returncode, 0, valid.stderr)
@@ -461,8 +462,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             state_path = Path(tmp_dir) / "factor-leads-to-state.json"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Premise A", "score": 1},
-                    {"id": "B1", "type": "observation", "text": "Premise B", "score": 2},
+                    {"id": "A1", "type": "hypothesis", "text": "Premise A", "prior": 0.1},
+                    {"id": "B1", "type": "observation", "text": "Premise B", "prior": 0.3},
                     {"id": "C1", "type": "hypothesis", "text": "Independent premise C"},
                     {"id": "D1", "type": "hypothesis", "text": "Derived from A, B, and C"},
                 ],
@@ -471,12 +472,12 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
                     {"from": "B1", "to": "D1", "type": "premise_of"},
                     {"from": "C1", "to": "D1", "type": "premise_of"},
                 ],
-                "factors": [{"id": "F1", "edges": ["A1-D1", "B1-D1"], "score": 2, "note": "A1 and B1 share a latent source."}],
+                "factors": [{"id": "F1", "edges": ["A1-D1", "B1-D1"], "joint_probability": 0.3, "note": "A1 and B1 share a latent source."}],
             }
             state_path.write_text(json.dumps(state), encoding="utf-8")
 
             # Joint 0.3 replaces 0.1 * 0.3; the independent premise adds its default 0.5: -ln(0.15).
-            self.assertAlmostEqual(truth_cost(state, "D1"), 1.897120, places=6)
+            self.assertAlmostEqual(truth_cost(state, "D1"), -math.log(0.15), places=6)
 
             valid = self.run_cli("audit", str(state_path))
             self.assertEqual(valid.returncode, 0, valid.stderr)
@@ -486,8 +487,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             state_path = Path(tmp_dir) / "grouped-cycle-state.json"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Premise A", "score": 3},
-                    {"id": "B1", "type": "hypothesis", "text": "Premise B", "score": 3},
+                    {"id": "A1", "type": "hypothesis", "text": "Premise A", "prior": 0.5},
+                    {"id": "B1", "type": "hypothesis", "text": "Premise B", "prior": 0.5},
                     {"id": "D1", "type": "hypothesis", "text": "Derived claim"},
                 ],
                 "edges": [
@@ -495,7 +496,7 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
                     {"from": "B1", "to": "D1", "type": "premise_of"},
                     {"from": "D1", "to": "A1", "type": "premise_of"},
                 ],
-                "factors": [{"id": "F1", "edges": ["A1-D1", "B1-D1"], "score": 2, "note": "A group must not hide the raw cycle."}],
+                "factors": [{"id": "F1", "edges": ["A1-D1", "B1-D1"], "joint_probability": 0.3, "note": "A group must not hide the raw cycle."}],
             }
             state_path.write_text(json.dumps(state), encoding="utf-8")
 
@@ -510,15 +511,15 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             output_path = Path(tmp_dir) / "record-factor-output.json"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 3},
-                    {"score": 5, "id": "E1", "type": "observation", "text": "Positive signal A"},
-                    {"score": 5, "id": "E2", "type": "observation", "text": "Positive signal B"},
+                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.5},
+                    {"prior": 0.95, "id": "E1", "type": "observation", "text": "Positive signal A"},
+                    {"prior": 0.95, "id": "E2", "type": "observation", "text": "Positive signal B"},
                 ],
                 "edges": [{"from": "E1", "to": "A1", "type": "supports"}],
             }
             patch = {
                 "edges": [{"from": "E2", "to": "A1", "type": "supports"}],
-                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "score": 4, "note": "E1 and E2 share source."}],
+                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "likelihood_ratio": 3, "note": "E1 and E2 share source."}],
             }
             state_path.write_text(json.dumps(state), encoding="utf-8")
             patch_path.write_text(json.dumps(patch), encoding="utf-8")
@@ -527,8 +528,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             recorded = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(recorded["factors"][0]["id"], "F1")
-            # Group score 4 is ratio 3, replacing the two member ratios of 2 => odds 3 => -ln(0.75).
-            self.assertAlmostEqual(truth_cost(recorded, "A1"), 0.287682, places=6)
+            # Group likelihood_ratio 3 replaces the two member ratios of 2 => odds 3 => -ln(0.75).
+            self.assertAlmostEqual(truth_cost(recorded, "A1"), -math.log(0.75), places=6)
 
     def test_legacy_edge_strength_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -576,8 +577,8 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
     def test_offline_html_uses_collision_safe_render_identities(self) -> None:
         state = {
             "nodes": [
-                {"id": "A.B", "type": "hypothesis", "text": "hyphen", "score": 3},
-                {"id": "A_B", "type": "hypothesis", "text": "underscore", "score": 2},
+                {"id": "A.B", "type": "hypothesis", "text": "hyphen", "prior": 0.5},
+                {"id": "A_B", "type": "hypothesis", "text": "underscore", "prior": 0.3},
                 {"id": "A B", "type": "goal", "text": "space"},
             ],
             "edges": [
@@ -611,15 +612,15 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
             html_path = Path(tmp_dir) / "factor-render.html"
             state = {
                 "nodes": [
-                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "score": 3},
-                    {"score": 5, "id": "E1", "type": "observation", "text": "Positive signal A"},
-                    {"score": 5, "id": "E2", "type": "observation", "text": "Positive signal B"},
+                    {"id": "A1", "type": "hypothesis", "text": "Likely cause", "prior": 0.5},
+                    {"prior": 0.95, "id": "E1", "type": "observation", "text": "Positive signal A"},
+                    {"prior": 0.95, "id": "E2", "type": "observation", "text": "Positive signal B"},
                 ],
                 "edges": [
                     {"from": "E1", "to": "A1", "type": "supports"},
                     {"from": "E2", "to": "A1", "type": "supports"},
                 ],
-                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "score": 4, "note": "E1 and E2 share source."}],
+                "factors": [{"id": "F1", "edges": ["E1-A1", "E2-A1"], "likelihood_ratio": 3, "note": "E1 and E2 share source."}],
             }
             state_path.write_text(json.dumps(state), encoding="utf-8")
 

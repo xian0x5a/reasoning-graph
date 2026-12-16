@@ -1,11 +1,14 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0020-direct-priors-and-likelihood-ratios.md
 supersedes:
   - 0003-belief-sources.md
   - 0004-local-input-computed-belief-override.md
 ---
 
 # Scores are a five-step scale with defaults
+
+Superseded by [ADR 0020](0020-direct-priors-and-likelihood-ratios.md). Claims now take a direct `prior` in `(0, 1)`, evidence edges take a Bayesian `likelihood_ratio`, and correlation groups take `joint_probability` or `likelihood_ratio`, keeping defaults and reader-only computed belief.
 
 ## Context
 

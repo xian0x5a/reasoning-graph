@@ -11,6 +11,7 @@ from .audit import audit_state
 from .case_section import case_id_styles, case_section_html
 from .costs import (
     format_belief,
+    format_prior,
     node_effective_truth_costs,
     node_priors,
     probability_from_cost,
@@ -68,7 +69,7 @@ def node_detail_cards(
         if raw_type in BELIEF_NODE_TYPES:
             extras.append(f"<span>Effective belief: {html.escape(format_belief(probability_from_cost(node_truth_costs[raw_id])))}</span>")
             if priors[raw_id] is not None:
-                extras.append(f"<span>Prior: {html.escape(format_belief(priors[raw_id]))}</span>")
+                extras.append(f"<span>Prior: {html.escape(format_prior(priors[raw_id]))}</span>")
             if raw_id in challenges:
                 challenge = challenges[raw_id]
                 sources = ", ".join(

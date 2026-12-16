@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .costs import DEFAULT_CLAIM_SCORE, DEFAULT_EVIDENCE_SCORE
+from .costs import DEFAULT_CLAIM_PRIOR, DEFAULT_EVIDENCE_RATIO
 
 
 def _one_line(value: Any) -> str:
@@ -22,8 +22,8 @@ def _note(item: dict[str, Any]) -> str:
 def _node_line(node: dict[str, Any], state_of_test: str = "") -> str:
     node_type = str(node.get("type"))
     details = []
-    if "score" in node and node["score"] != DEFAULT_CLAIM_SCORE.get(node_type):
-        details.append(f"score {node['score']}")
+    if "prior" in node and node["prior"] != DEFAULT_CLAIM_PRIOR.get(node_type):
+        details.append(f"prior {node['prior']}")
     if state_of_test:
         details.append(state_of_test)
     if node.get("exhausted"):
@@ -35,14 +35,21 @@ def _node_line(node: dict[str, Any], state_of_test: str = "") -> str:
 
 def _edge_line(edge: dict[str, Any]) -> str:
     source, target = edge.get("from"), edge.get("to")
-    score = f"({edge['score']})" if "score" in edge and edge["score"] != DEFAULT_EVIDENCE_SCORE else ""
+    default_ratio = DEFAULT_EVIDENCE_RATIO.get(str(edge.get("type")))
+    ratio = f"(lr {edge['likelihood_ratio']})" if "likelihood_ratio" in edge and edge["likelihood_ratio"] != default_ratio else ""
     answer_kind = f"({edge['answer_kind']})" if "answer_kind" in edge else ""
-    return f"- {source} -{edge.get('type')}{score}{answer_kind}-> {target}{_note(edge)}"
+    return f"- {source} -{edge.get('type')}{ratio}{answer_kind}-> {target}{_note(edge)}"
 
 
 def _group_line(group: dict[str, Any]) -> str:
     edge_ids = ", ".join(str(edge_id) for edge_id in group.get("edges") or [])
-    return f"- {group.get('id')} [{edge_ids}] score {group.get('score')}{_note(group)}"
+    if "joint_probability" in group:
+        weight = f" joint {group['joint_probability']}"
+    elif "likelihood_ratio" in group:
+        weight = f" lr {group['likelihood_ratio']}"
+    else:
+        weight = ""
+    return f"- {group.get('id')} [{edge_ids}]{weight}{_note(group)}"
 
 
 def _exclusive_set_line(exclusive_set: dict[str, Any]) -> str:

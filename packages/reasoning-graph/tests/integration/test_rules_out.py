@@ -117,9 +117,9 @@ def test_rules_out_between_other_endpoint_types_is_a_validation_error(source: st
     assert not validate_state(state).ok
 
 
-def test_rules_out_takes_no_score() -> None:
+def test_rules_out_takes_no_likelihood_ratio() -> None:
     state = base_state()
-    state["edges"].append(edge("O5", "H1", "rules_out", score=5))
+    state["edges"].append(edge("O5", "H1", "rules_out", likelihood_ratio=0.2))
 
     assert not validate_state(state).ok
 
@@ -127,7 +127,7 @@ def test_rules_out_takes_no_score() -> None:
 def test_rules_out_cannot_join_a_factors_group() -> None:
     state = base_state()
     state["edges"].append(edge("O5", "H1", "rules_out"))
-    state["factors"] = [{"id": "F1", "edges": ["O5-H1", "O1-H1"], "score": 3}]
+    state["factors"] = [{"id": "F1", "edges": ["O5-H1", "O1-H1"], "likelihood_ratio": 2}]
 
     assert not validate_state(state).ok
 
@@ -180,9 +180,9 @@ def test_a_ruled_out_premise_caps_its_descendant_whatever_lifts_the_descendant()
     state["edges"] += [
         edge("O5", "H1", "rules_out"),
         edge("H2", "CS1", "premise_of"),
-        *(edge(f"P{i}", "CS1", "supports", score=5) for i in range(5)),
+        *(edge(f"P{i}", "CS1", "supports", likelihood_ratio=5) for i in range(5)),
     ]
-    state["factors"] = [{"id": "F1", "edges": ["H1-CS1", "H2-CS1"], "score": 5}]
+    state["factors"] = [{"id": "F1", "edges": ["H1-CS1", "H2-CS1"], "joint_probability": 0.9}]
     assert validate_state(state).ok
 
     assert "Effective belief: <1%" in card(html_document(state, to_mermaid(state)), "CS1")

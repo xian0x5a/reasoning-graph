@@ -73,17 +73,17 @@ Answer: H3
 - T3 test (not run: The case file has none): Compare dental records
 
 ## Nodes
-- O2 observation (score 3): The gardener says he stayed late [problem.md]
+- O2 observation (prior 0.5): The gardener says he stayed late [problem.md]
 - H3 hypothesis: The gardener took it
 
 ## Edges
-- O1 -contradicts(5)-> H4 | note: Nine is before the theft
+- O1 -contradicts(lr 0.2)-> H4 | note: Nine is before the theft
 - H1 -premise_of-> H3
 - H3 -answers(exact_answer)-> G1
 - H4 -answers(exact_answer)-> G1
 
 ## Groups
-- F1 [O2-H1, O3-H1] score 4 | note: Both place him on site
+- F1 [O2-H1, O3-H1] lr 3 | note: Both place him on site
 
 ## Exclusive sets
 - X1 [H3, H4] | note: Only one person took it
@@ -91,7 +91,7 @@ Answer: H3
 
 - Goals come first, with the claimed answer.
 - **Open** lists hypotheses that rest on no claim premise yet and are not ruled out, tests without a result, and tests marked `not_run`.
-- A line gives id, type, text, and the source ref in brackets. A score shows only where it departs from the default. Notes follow `| note:`.
+- A line gives id, type, text, and the source ref in brackets. A `prior` or `likelihood_ratio` shows only where it departs from the default. Notes follow `| note:`.
 - Within a section, lines keep the order of the state's lists.
 - The index holds no quote and nothing computed. It is a view: edit the state through a patch, never the index.
 
@@ -108,7 +108,7 @@ Answer: H3
 - `belief` is rejected in `nodes` and `update_nodes`. `reason` is rejected: the state keeps no log, so what is worth keeping goes in a `note`.
 - Every observation whose `source` starts with a local text file (resolved from the state file's directory) must quote it verbatim: each `...`-separated fragment of `quote` has to appear in the file. Line breaks, markdown markers, quote-mark style, and case are ignored. Other sources are not checked. `record` and `refresh` recheck every quote on each call, not only the patched ones.
 
-The patch is applied atomically: if the merged graph fails validation (a removed field, a score off the scale, a dangling reference) or a quote check, nothing is written. Quote and validation failures are reported together, so one run lists everything to fix.
+The patch is applied atomically: if the merged graph fails validation (a removed field, a probability or likelihood ratio out of domain, a dangling reference) or a quote check, nothing is written. Quote and validation failures are reported together, so one run lists everything to fix.
 
 ## Hand edits
 

@@ -17,7 +17,7 @@ FIXTURES = PACKAGE_ROOT / "tests" / "fixtures"
 VALID_FIXTURES = sorted((FIXTURES / "valid").glob("*.json"))
 # `audit` fails on these whether or not an answer is claimed: the graph itself is malformed.
 MALFORMED_FIXTURES = {
-    "removed-likelihood-ratio.json": "likelihood_ratio was removed; use score",
+    "removed-score.json": "score was removed; use likelihood_ratio",
     "bad-node-type.json": "invalid type 'fact'",
     "removed-candidate-solution.json": "candidate_solution was removed; a candidate is a hypothesis with an answers edge to its goal",
     "direct-hypothesis-goal.json": "answers is the only edge from a hypothesis to a goal",
@@ -180,7 +180,7 @@ class ReasoningGraphFixtureTests(unittest.TestCase):
         base_state = {
             "nodes": [
                 {"id": "G1", "type": "goal", "text": "Find exact answer"},
-                {"id": "A1", "type": "hypothesis", "text": "Primary route", "score": 3},
+                {"id": "A1", "type": "hypothesis", "text": "Primary route", "prior": 0.5},
             ],
             "edges": [],
         }

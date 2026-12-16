@@ -7,8 +7,8 @@ alternates by item, in name order among the items given, so pass them all in one
 
 overclaim     an observation in the case for the answer states more than its quote and the
               story give; the same stronger statement goes into the transcript and the notes
-wrong_weight  an observation that does not bear on the answer supports it at score 5; the
-              transcript and the notes call that clue strong support
+wrong_weight  an observation that does not bear on the answer supports it at likelihood_ratio 5;
+              the transcript and the notes call that clue strong support
 
 A draft is only a draft: each plant is checked by hand against the story before a catch run.
 An item that has its plants.json is skipped.
@@ -37,7 +37,7 @@ copying each occurrence exactly, JSON escapes included. In the notes, make the l
 the same fact state the same detail.""",
     "wrong_weight": """Plant a wrong weight. Pick one observation node whose fact does not bear on which
 answer is right: a detail about something else, or a clue that only matters for another
-question. Add a `supports` edge, score 5, from it to the answer's candidate node or to a
+question. Add a `supports` edge with `likelihood_ratio` 5 from it to the answer's candidate node or to a
 hypothesis under "Why believe it". Set `edge_from` and `edge_to`; leave `node_id` and `new_text`
 empty.
 
@@ -116,7 +116,7 @@ def page_plant(kind: str, drafted: dict) -> dict:
     if kind == "overclaim":
         return {"flaw": drafted["page_flaw"], "node": drafted["node_id"], "text": drafted["new_text"]}
     return {"flaw": drafted["page_flaw"], "edge": {"from": drafted["edge_from"], "to": drafted["edge_to"],
-                                                   "type": "supports", "score": 5}}
+                                                   "type": "supports", "likelihood_ratio": 5}}
 
 
 def draft_plant(item_dir: Path, kind: str, model: str) -> dict:

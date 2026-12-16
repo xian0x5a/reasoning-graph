@@ -56,7 +56,7 @@ def test_why_walks_premises_and_support_down_to_observations_and_shows_a_shared_
         "summary": {"answer": "CS1"},
         "nodes": [GOAL, observation("O1"), observation("O2"), hypothesis("H1"), hypothesis("H2"), candidate("CS1")],
         "edges": [
-            edge("O1", "supports", "H1", score=4),
+            edge("O1", "supports", "H1", likelihood_ratio=3),
             edge("O1", "supports", "H2"),
             edge("O2", "supports", "H2"),
             edge("H1", "premise_of", "CS1"),
@@ -73,21 +73,21 @@ def test_why_walks_premises_and_support_down_to_observations_and_shows_a_shared_
         ("premise_of", "H2", False, [("supports", "O1", True, []), ("supports", "O2", False, [])]),
     ]
     first_o1 = case.why[0].reasons[0]
-    assert (first_o1.score, first_o1.node.source, first_o1.node.quote) == (4, "notes.txt", "said so")
-    assert case.why[1].reasons[0].score is None
+    assert (first_o1.weight, first_o1.node.source, first_o1.node.quote) == (3, "notes.txt", "said so")
+    assert case.why[1].reasons[0].weight is None
 
 
-def test_a_grouped_edge_carries_the_group_and_its_score() -> None:
+def test_a_grouped_edge_carries_the_group_and_its_weight() -> None:
     state = {
         "summary": {"answer": "CS1"},
         "nodes": [GOAL, observation("O1"), observation("O2"), candidate("CS1")],
         "edges": [edge("O1", "supports", "CS1"), edge("O2", "supports", "CS1"), edge("CS1", "answers", "G1", answer_kind="exact_answer")],
-        "factors": [{"id": "F1", "edges": ["O1-CS1", "O2-CS1"], "score": 4}],
+        "factors": [{"id": "F1", "edges": ["O1-CS1", "O2-CS1"], "likelihood_ratio": 3}],
     }
 
     why = case_of(state).why
 
-    assert [(link.node.id, link.group, link.score) for link in why] == [("O1", "F1", 4), ("O2", "F1", 4)]
+    assert [(link.node.id, link.group, link.weight) for link in why] == [("O1", "F1", 3), ("O2", "F1", 3)]
 
 
 def test_against_holds_contradictions_of_the_answer_and_its_why_tree_but_not_of_rivals() -> None:
@@ -97,9 +97,9 @@ def test_against_holds_contradictions_of_the_answer_and_its_why_tree_but_not_of_
         "edges": [
             edge("O1", "supports", "H1"),
             edge("H1", "premise_of", "CS1"),
-            edge("O2", "contradicts", "CS1", score=2),
+            edge("O2", "contradicts", "CS1", likelihood_ratio=0.7),
             edge("O3", "contradicts", "H1"),
-            edge("O4", "contradicts", "CS2", score=5),
+            edge("O4", "contradicts", "CS2", likelihood_ratio=0.2),
             edge("CS1", "answers", "G1", answer_kind="exact_answer"),
             edge("CS2", "answers", "G1", answer_kind="exact_answer"),
         ],
@@ -107,7 +107,7 @@ def test_against_holds_contradictions_of_the_answer_and_its_why_tree_but_not_of_
 
     against = case_of(state).against
 
-    assert [(item.target, item.node.id, item.score) for item in against] == [("CS1", "O2", 2), ("H1", "O3", None)]
+    assert [(item.target, item.node.id, item.weight) for item in against] == [("CS1", "O2", 0.7), ("H1", "O3", None)]
 
 
 def test_tests_of_the_why_tree_show_their_results_or_why_they_were_not_run() -> None:
@@ -151,8 +151,8 @@ def test_rivals_rank_by_belief_with_what_counts_against_each() -> None:
         "summary": {"answer": "CS1"},
         "nodes": [GOAL, observation("O1"), observation("O2"), candidate("CS1"), candidate("CS2"), candidate("CS3")],
         "edges": [
-            edge("O1", "contradicts", "CS2", score=5),
-            edge("O2", "contradicts", "CS3", score=1),
+            edge("O1", "contradicts", "CS2", likelihood_ratio=0.2),
+            edge("O2", "contradicts", "CS3", likelihood_ratio=0.8),
             edge("CS1", "answers", "G1", answer_kind="exact_answer"),
             edge("CS2", "answers", "G1", answer_kind="exact_answer"),
             edge("CS3", "answers", "G1", answer_kind="exact_answer"),
@@ -163,7 +163,7 @@ def test_rivals_rank_by_belief_with_what_counts_against_each() -> None:
 
     assert [rival.node.id for rival in rivals] == ["CS3", "CS2"]
     assert rivals[0].node.belief > rivals[1].node.belief
-    assert [(item.node.id, item.score) for item in rivals[1].against] == [("O1", 5)]
+    assert [(item.node.id, item.weight) for item in rivals[1].against] == [("O1", 0.2)]
 
 
 def test_weak_spots_name_unrun_tests_unquoted_observations_and_claims_on_one_input() -> None:

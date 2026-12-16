@@ -35,8 +35,8 @@ def answers(source: str, target: str, kind: str = "exact_answer") -> dict:
 
 def grounded(node_id: str) -> tuple[dict, dict]:
     """An observation that supports the hypothesis, so the grounding check passes."""
-    observation = {"id": f"O{node_id}", "type": "observation", "text": "Seen in the log", "source": "log", "score": 5}
-    return observation, {"from": observation["id"], "to": node_id, "type": "supports", "score": 5}
+    observation = {"id": f"O{node_id}", "type": "observation", "text": "Seen in the log", "source": "log", "prior": 0.95}
+    return observation, {"from": observation["id"], "to": node_id, "type": "supports", "likelihood_ratio": 5}
 
 
 def write_state(tmp_path: Path, state: dict) -> Path:

@@ -9,7 +9,7 @@
       "id": "A1",
       "type": "hypothesis",
       "text": "Route",
-      "score": 3
+      "prior": 0.5
     },
     {
       "id": "CS1",

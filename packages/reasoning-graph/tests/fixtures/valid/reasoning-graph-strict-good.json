@@ -19,13 +19,13 @@
       "id": "A1",
       "type": "hypothesis",
       "text": "Likely cause",
-      "score": 3
+      "prior": 0.5
     },
     {
       "id": "A2",
       "type": "hypothesis",
       "text": "Less likely cause",
-      "score": 2
+      "prior": 0.3
     },
     {
       "id": "CS1",

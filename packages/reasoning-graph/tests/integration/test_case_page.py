@@ -24,10 +24,10 @@ STATE = {
         {"id": "CS2", "type": "hypothesis", "text": "The gardener"},
     ],
     "edges": [
-        {"from": "O1", "to": "H1", "type": "supports", "score": 4},
+        {"from": "O1", "to": "H1", "type": "supports", "likelihood_ratio": 3},
         {"from": "H1", "to": "CS1", "type": "premise_of"},
         {"from": "H1", "to": "T1", "type": "prompts"},
-        {"from": "O2", "to": "CS2", "type": "contradicts", "score": 5},
+        {"from": "O2", "to": "CS2", "type": "contradicts", "likelihood_ratio": 0.2},
         {"from": "CS1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
         {"from": "CS2", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
     ],
@@ -97,7 +97,7 @@ def node_card(document: str, node_id: str) -> str:
 def test_a_card_shows_the_prior_a_claim_starts_from_even_by_default() -> None:
     document = html_document(STATE, to_mermaid(STATE))
 
-    # H1 has no score: it starts from the hypothesis default, 50%.
+    # H1 has no prior: it starts from the hypothesis default, 50%.
     assert "Prior: 50%" in node_card(document, "H1")
     # CS1 takes its belief from its premise H1, so no prior of its own applies.
     assert "Prior:" not in node_card(document, "CS1")
@@ -107,7 +107,6 @@ def test_the_case_shows_how_far_each_piece_of_evidence_moves_its_claim() -> None
     state = {**STATE, "edges": [*STATE["edges"], {"from": "O2", "to": "H1", "type": "supports"}]}
     case = case_section(html_document(state, to_mermaid(state)))
 
-    # Score 4 multiplies the odds by 3, the unscored default by 2; contradicting score 5 divides them by 5.
+    # Supporting ratio 3 renders ×3, the default support ×2, and contradicting ratio 0.2 renders ÷5.
     # The premise H1 → CS1 is not evidence and carries no weight.
     assert sorted(re.findall(r'<span class="case-weight">([^<]+)</span>', case)) == ["×2", "×3", "÷5"]
-    assert "score" not in case

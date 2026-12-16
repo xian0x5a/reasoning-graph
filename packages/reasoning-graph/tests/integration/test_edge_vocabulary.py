@@ -26,7 +26,7 @@ class EdgeVocabularyTests(unittest.TestCase):
     def test_removed_assumes_edge_type_is_rejected(self) -> None:
         state = {
             "nodes": [
-                {"id": "A1", "type": "hypothesis", "text": "Branch", "score": 3},
+                {"id": "A1", "type": "hypothesis", "text": "Branch", "prior": 0.5},
                 {"id": "D1", "type": "hypothesis", "text": "Conclusion"},
             ],
             "edges": [{"from": "D1", "to": "A1", "type": "assumes"}],
@@ -39,10 +39,10 @@ def untyped_edge_state() -> dict:
     """E1 bears on H1 only through an edge that carries the removed `label` instead of a `type`."""
     return {
         "nodes": [
-            {"id": "E1", "type": "observation", "text": "A log line", "score": 4},
+            {"id": "E1", "type": "observation", "text": "A log line", "prior": 0.7},
             {"id": "H1", "type": "hypothesis", "text": "The cause"},
         ],
-        "edges": [{"from": "E1", "to": "H1", "label": "supports", "score": 4}],
+        "edges": [{"from": "E1", "to": "H1", "label": "supports", "likelihood_ratio": 3}],
     }
 
 

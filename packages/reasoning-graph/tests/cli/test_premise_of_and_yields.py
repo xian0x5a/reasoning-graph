@@ -126,14 +126,14 @@ def test_yields_from_a_not_run_test_is_rejected(tmp_path):
 
 
 def test_yields_moves_no_belief_of_the_result_observation():
-    def belief(edges: list[dict], score: int | None) -> float:
-        observation = {"id": "O1", "type": "observation", "text": "Result", **({"score": score} if score else {})}
+    def belief(edges: list[dict], prior: float | None) -> float:
+        observation = {"id": "O1", "type": "observation", "text": "Result", **({"prior": prior} if prior is not None else {})}
         state = {"nodes": [{"id": "T1", "type": "test", "text": "Run"}, observation], "edges": edges}
         return probability_from_cost(node_effective_truth_costs(state)["O1"])
 
-    for score, expected in [(None, 0.9), (2, 0.3)]:
-        assert belief([], score) == pytest.approx(expected)
-        assert belief([edge("T1", "O1", "yields")], score) == pytest.approx(expected)
+    for prior, expected in [(None, 0.95), (0.3, 0.3)]:
+        assert belief([], prior) == pytest.approx(expected)
+        assert belief([edge("T1", "O1", "yields")], prior) == pytest.approx(expected)
 
 
 def test_audit_counts_a_yields_result_as_a_recorded_result(tmp_path):

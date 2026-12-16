@@ -31,7 +31,7 @@ def answers(source: str, target: str = "G1", kind: str = "exact_answer") -> dict
 
 
 def observation(node_id: str = "O1") -> dict:
-    return {"id": node_id, "type": "observation", "text": "The log names the culprit", "source": "log", "score": 5}
+    return {"id": node_id, "type": "observation", "text": "The log names the culprit", "source": "log", "prior": 0.95}
 
 
 def hypothesis(node_id: str, text: str = "The gardener did it") -> dict:
@@ -39,7 +39,7 @@ def hypothesis(node_id: str, text: str = "The gardener did it") -> dict:
 
 
 def supports(source: str, target: str) -> dict:
-    return {"from": source, "to": target, "type": "supports", "score": 5}
+    return {"from": source, "to": target, "type": "supports", "likelihood_ratio": 5}
 
 
 def new_state(tmp_path: Path, name: str = "state.json") -> Path:

@@ -29,21 +29,21 @@ def edge(source: str, target: str, edge_type: str, **extra: int) -> dict:
 
 
 def observation(node_id: str, quote: str) -> dict:
-    return {"id": node_id, "type": "observation", "text": quote, "source": "problem.md", "quote": quote, "score": 5}
+    return {"id": node_id, "type": "observation", "text": quote, "source": "problem.md", "quote": quote, "prior": 0.95}
 
 
 BASE_PATCH = {
     "nodes": [
         observation("O1", "The butler left at nine"),
         observation("O2", "The gardener stayed late, or so he said"),
-        {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "score": 3},
-        {"id": "H2", "type": "hypothesis", "text": "The butler did it", "score": 2},
+        {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "prior": 0.5},
+        {"id": "H2", "type": "hypothesis", "text": "The butler did it", "prior": 0.3},
         {"id": "CS1", "type": "hypothesis", "text": "The gardener"},
     ],
     "edges": [
-        edge("O2", "H1", "supports", score=4),
-        edge("O1", "H1", "contradicts", score=3),
-        edge("O1", "H2", "supports", score=3),
+        edge("O2", "H1", "supports", likelihood_ratio=3),
+        edge("O1", "H1", "contradicts", likelihood_ratio=0.5),
+        edge("O1", "H2", "supports", likelihood_ratio=2),
         edge("H1", "CS1", "premise_of"),
         edge("CS1", "G1", "answers", answer_kind="exact_answer"),
     ],
@@ -74,19 +74,19 @@ class PatchOperationTests(unittest.TestCase):
             state_path = self.start(tmp_dir)
 
             self.ok(self.record(state_path, {
-                "update_nodes": [{"id": "H1", "set": {"note": "Only his word"}, "unset": ["score"]}],
-                "update_edges": [{"id": "O2-H1", "set": {"score": 2}}, {"id": "O1-H1", "unset": ["score"]}],
+                "update_nodes": [{"id": "H1", "set": {"note": "Only his word"}, "unset": ["prior"]}],
+                "update_edges": [{"id": "O2-H1", "set": {"likelihood_ratio": 1.5}}, {"id": "O1-H1", "unset": ["likelihood_ratio"]}],
                 "remove_nodes": ["H2"],
             }))
 
             state = self.load(state_path)
             nodes = {node["id"]: node for node in state["nodes"]}
             edges = {f"{item['from']}-{item['to']}": item for item in state["edges"]}
-            self.assertNotIn("score", nodes["H1"])
+            self.assertNotIn("prior", nodes["H1"])
             self.assertEqual(nodes["H1"]["note"], "Only his word")
             self.assertNotIn("H2", nodes)
-            self.assertEqual(edges["O2-H1"]["score"], 2)
-            self.assertNotIn("score", edges["O1-H1"])
+            self.assertEqual(edges["O2-H1"]["likelihood_ratio"], 1.5)
+            self.assertNotIn("likelihood_ratio", edges["O1-H1"])
             # Removing a node takes its edges with it.
             self.assertNotIn("O1-H2", edges)
             self.ok(run_cli("audit", str(state_path)))
@@ -96,7 +96,7 @@ class PatchOperationTests(unittest.TestCase):
             state_path = self.start(tmp_dir)
 
             self.ok(self.record(state_path, {"remove_edges": ["O1-H2"]}))
-            self.ok(self.record(state_path, {"edges": [edge("O1", "H2", "supports", score=2)]}))
+            self.ok(self.record(state_path, {"edges": [edge("O1", "H2", "supports", likelihood_ratio=1.5)]}))
 
             self.ok(run_cli("audit", str(state_path)))
 
@@ -106,8 +106,8 @@ class PatchOperationTests(unittest.TestCase):
             self.ok(self.record(state_path, {
                 "nodes": [observation("O3", "or so he said")],
                 "edges": [edge("O3", "H1", "supports")],
-                "update_edges": [{"id": "O2-H1", "unset": ["score"]}],
-                "factors": [{"id": "F1", "edges": ["O2-H1", "O3-H1"], "score": 4, "note": "One witness."}],
+                "update_edges": [{"id": "O2-H1", "unset": ["likelihood_ratio"]}],
+                "factors": [{"id": "F1", "edges": ["O2-H1", "O3-H1"], "likelihood_ratio": 3, "note": "One witness."}],
             }))
             before = state_path.read_text(encoding="utf-8")
 

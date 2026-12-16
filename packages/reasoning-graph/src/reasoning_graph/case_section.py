@@ -59,7 +59,7 @@ class _CaseMarkup:
     def link_line(self, link: CaseLink, show_target: bool = False) -> str:
         # Against-it lines name the node they contradict; why-tree lines sit under it already.
         target = f"{self.node_link(link.target)} ← " if show_target else ""
-        weight_label = edge_weight_label(link.relation, link.score)
+        weight_label = edge_weight_label(link.relation, link.weight)
         if link.group:
             weight_label = f"group {link.group} · {weight_label}"
         weight = f' <span class="case-weight">{html.escape(weight_label)}</span>' if weight_label else ""

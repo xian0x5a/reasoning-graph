@@ -28,12 +28,12 @@ def edge(source: str, target: str, edge_type: str, **extra: object) -> dict:
 
 STORY_PATCH = {
     "nodes": [
-        {"id": "O1", "type": "observation", "text": "The butler left at nine", "source": "problem.md", "quote": "The butler left at nine"},
-        {"id": "O2", "type": "observation", "text": "The gardener says he stayed late", "source": "problem.md", "quote": "stayed late, or so he said", "score": 3},
+        {"id": "O1", "type": "observation", "text": "The butler left at nine", "source": "problem.md", "quote": "The butler left at nine", "prior": 0.95},
+        {"id": "O2", "type": "observation", "text": "The gardener says he stayed late", "source": "problem.md", "quote": "stayed late, or so he said", "prior": 0.6},
         {"id": "T1", "type": "test", "text": "Check the greenhouse log"},
         {"id": "O3", "type": "observation", "text": "The log shows the gardener at ten", "source": "greenhouse log"},
-        {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "score": 4, "note": "Only his word so far"},
-        {"id": "H2", "type": "hypothesis", "text": "The butler did it"},
+        {"id": "H1", "type": "hypothesis", "text": "The gardener did it", "prior": 0.7, "note": "Only his word so far"},
+        {"id": "H2", "type": "hypothesis", "text": "The butler did it", "prior": 0.5},
         {"id": "H3", "type": "hypothesis", "text": "The gardener was in the house at ten"},
         {"id": "T2", "type": "test", "text": "Ask the cook"},
         {"id": "T3", "type": "test", "text": "Compare dental records", "not_run": "The case file has none"},
@@ -45,11 +45,13 @@ STORY_PATCH = {
         edge("O3", "H3", "premise_of"),
         edge("O2", "H1", "supports"),
         edge("O3", "H1", "supports"),
-        edge("O1", "H2", "contradicts", score=5, note="Nine is before the theft"),
+        edge("O1", "H2", "contradicts", likelihood_ratio=0.2, note="Nine is before the theft"),
+        edge("O2", "H2", "contradicts", likelihood_ratio=0.5),
+        edge("O3", "H2", "supports", likelihood_ratio=2),
         {"from": "H1", "to": "CS1", "type": "premise_of"},
         edge("CS1", "G1", "answers", answer_kind="exact_answer"),
     ],
-    "factors": [{"id": "F1", "edges": ["O2-H1", "O3-H1"], "score": 4, "note": "Both place him on site"}],
+    "factors": [{"id": "F1", "edges": ["O2-H1", "O3-H1"], "likelihood_ratio": 3, "note": "Both place him on site"}],
 }
 
 
@@ -101,7 +103,7 @@ class IndexFileTests(unittest.TestCase):
 
             open_lines = lines[open_section + 1:nodes_section]
             self.assertEqual([line for line in open_lines if line], [
-                "- H1 hypothesis (score 4): The gardener did it | note: Only his word so far",
+                "- H1 hypothesis (prior 0.7): The gardener did it | note: Only his word so far",
                 "- H2 hypothesis: The butler did it",
                 "- T2 test (no result): Ask the cook",
                 "- T3 test (not run: The case file has none): Compare dental records",
@@ -111,19 +113,39 @@ class IndexFileTests(unittest.TestCase):
             self.assertIn("- H3 hypothesis: The gardener was in the house at ten", settled)
             self.assertIn("- T1 test: Check the greenhouse log", settled)
 
-    def test_index_shows_scores_only_where_they_depart_from_the_default(self) -> None:
+    def test_index_shows_priors_and_ratios_only_where_they_depart_from_the_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            index = self.index(self.start(tmp_dir))
+            state_path = self.start(tmp_dir)
+            index = self.index(state_path)
 
             self.assertIn("- O1 observation: The butler left at nine [problem.md]", index)
-            self.assertIn("- O2 observation (score 3): The gardener says he stayed late [problem.md]", index)
+            self.assertIn("- O2 observation (prior 0.6): The gardener says he stayed late [problem.md]", index)
+            self.assertIn("- H2 hypothesis: The butler did it", index)
             self.assertIn("- C1 constraint: Name one person [user prompt]", index)
             self.assertIn("- CS1 hypothesis: The gardener", index)
             self.assertIn("- CS1 -answers(exact_answer)-> G1", index)
-            self.assertIn("- O1 -contradicts(5)-> H2 | note: Nine is before the theft", index)
+            self.assertIn("- O1 -contradicts(lr 0.2)-> H2 | note: Nine is before the theft", index)
+            self.assertIn("- O2 -contradicts-> H2\n", index)
+            self.assertIn("- O3 -supports-> H2\n", index)
             self.assertIn("- O2 -supports-> H1", index)
             self.assertIn("- H1 -premise_of-> CS1\n", index)
-            self.assertIn("- F1 [O2-H1, O3-H1] score 4 | note: Both place him on site", index)
+            self.assertIn("- F1 [O2-H1, O3-H1] lr 3 | note: Both place him on site", index)
+
+            self.ok(self.record(state_path, {
+                "edges": [edge("O1", "H3", "premise_of")],
+                "factors": [{"id": "F2", "edges": ["O1-H3", "O3-H3"], "joint_probability": 0.85, "note": "Same shift"}],
+            }))
+            self.assertIn("- F2 [O1-H3, O3-H3] joint 0.85 | note: Same shift", self.index(state_path))
+
+    def test_index_preserves_high_precision_priors_without_rounding_to_invalid_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            state_path = self.start(tmp_dir)
+            self.ok(self.record(state_path, {
+                "nodes": [{"id": "H4", "type": "hypothesis", "text": "Near-certain claim", "prior": 0.9999999}],
+            }))
+            index = self.index(state_path)
+            self.assertIn("- H4 hypothesis (prior 0.9999999): Near-certain claim", index)
+            self.assertNotIn("(prior 1)", index)
 
     def test_index_holds_no_quotes_and_no_computed_belief(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -131,7 +153,8 @@ class IndexFileTests(unittest.TestCase):
 
             self.assertNotIn("or so he said", index)
             self.assertNotIn("belief", index)
-            self.assertNotRegex(index, r"\d\.\d")
+            self.assertNotIn("%", index)
+            self.assertNotIn("÷", index)
 
     def test_index_is_much_smaller_than_the_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

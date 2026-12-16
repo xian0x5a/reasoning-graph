@@ -13,19 +13,19 @@
       "id": "E1",
       "type": "observation",
       "text": "Primary signal appears",
-      "score": 5
+      "prior": 0.9
     },
     {
       "id": "E2",
       "type": "observation",
       "text": "Secondary signal appears",
-      "score": 4
+      "prior": 0.7
     },
     {
       "id": "A1",
       "type": "hypothesis",
       "text": "Cause is grouped signal",
-      "score": 2
+      "prior": 0.3
     },
     {
       "id": "CS1",
@@ -63,7 +63,7 @@
         "E1-A1",
         "E2-A1"
       ],
-      "score": 4,
+      "likelihood_ratio": 3,
       "note": "Signals share one detector and should be grouped as correlated support."
     },
     {
@@ -72,7 +72,7 @@
         "E2-A1",
         "E1-A1"
       ],
-      "score": 3,
+      "likelihood_ratio": 2,
       "note": "Bad duplicate grouping for overlap fixture."
     }
   ]

@@ -35,9 +35,9 @@ class NodeVocabularyTests(unittest.TestCase):
         score_backed = {
             "nodes": [
                 {"id": "G1", "type": "goal", "text": "Find answer"},
-                {"id": "H1", "type": "hypothesis", "text": "Direct answer", "score": 3},
+                {"id": "H1", "type": "hypothesis", "text": "Direct answer", "prior": 0.5},
             ],
-            "edges": [{"from": "H1", "to": "G1", "type": "supports", "score": 3}],
+            "edges": [{"from": "H1", "to": "G1", "type": "supports", "likelihood_ratio": 2}],
             "frontier": [{"id": "Q1", "node": "H1", "cost_components": {"truth": "auto"}}],
         }
         premise_backed = {

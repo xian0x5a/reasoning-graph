@@ -228,9 +228,9 @@ def cmd_record(args: argparse.Namespace) -> int:
         raise ValueError("record state must be a JSON object")
     if not isinstance(patch, dict):
         raise ValueError("record patch must be a JSON object")
-    added = {field: patch[field] if isinstance(patch.get(field), list) else [] for field in ("nodes", "edges")}
+    added = {field: patch[field] if isinstance(patch.get(field), list) else [] for field in ("nodes", "edges", "factors")}
     # Listed first: the schema rejects a removed field too, but does not say what replaced it.
-    patch_errors = removed_patch_field_errors(patch) + authored_field_errors(added["nodes"], added["edges"]) + patch_schema_errors(patch)
+    patch_errors = removed_patch_field_errors(patch) + authored_field_errors(added["nodes"], added["edges"], added["factors"]) + patch_schema_errors(patch)
     if patch_errors:
         for error in patch_errors:
             print(f"error: {error}", file=sys.stderr)
