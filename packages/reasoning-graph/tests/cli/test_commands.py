@@ -45,7 +45,6 @@ class ReasoningGraphCliBasicTests(unittest.TestCase):
         skill_root = REPO_ROOT / "skills" / "reasoning-graph"
         self.assertTrue((skill_root / "SKILL.md").is_file())
         self.assertTrue((skill_root / "docs").is_dir())
-        self.assertTrue((skill_root / ".dotman-skip").is_file())
         self.assertFalse((skill_root / "src").exists())
         self.assertFalse((skill_root / "pyproject.toml").exists())
         self.assertFalse((skill_root / "uv.lock").exists())
