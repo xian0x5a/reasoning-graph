@@ -98,7 +98,7 @@ Everything on the page comes from the graph and the claim `summary.answer`. Top 
 | --- | --- |
 | Answer | one line per answered goal, `Answer: H2, <candidate text>`; with several goals, `Answer to G2: H6, <candidate text>`. No line while no answer is claimed |
 | Status | the line `audit` prints, such as `answer H2: checks pass`, computed when the page renders |
-| Rank note | only when another candidate of the same goal outranks the answer |
+| Rank note | only when another candidate of the same goal shows a higher belief than the answer |
 | Case | the case for each answer, described below. None while no answer is claimed |
 | Exclusive-set note | only when two or more members of one exclusive set are each above 50%: `Exclusive set X1: H1 81%, H2 80% are each above 50%, but at most one of them can be true.` |
 | Graph | the full graph, grouped by node type, with candidates (hypotheses that answer a goal) in their own group, in a pan/zoom canvas |
@@ -140,7 +140,7 @@ Node details separate **Effective belief** from **Prior**, the probability a cla
 
 The page shows an edge's weight directly as the odds multiplier it applies: `×2` for a default support, `÷5` for a contradiction at `likelihood_ratio: 0.2`, `÷10` at `0.1`. A `rules_out` edge has no weight; its target reads `<1%`. A premise group shows its joint probability, e.g. `joint 85%`. The case lines and the group nodes in the graph use these weights; an ungrouped `premise_of` edge has none. Every belief on the page is a whole percent, so claims compare at a glance; the ends read `>99%` and `<1%`, since no belief is certain. Rendering never writes these computed values into the state.
 
-When the answer names a candidate that another candidate of the same goal outranks, the report says so under the answer: `Answer H4 is not the top-ranked candidate for G1: H2 ranks higher`. Only the reader is told; `audit` accepts any grounded candidate as the answer.
+When another candidate of the same goal shows a higher belief than the answer, the report says so under the answer: `Answer H4 is not the top-ranked candidate for G1: H2 ranks higher (belief 80% against 67%).` Only the reader is told; `audit` accepts any grounded candidate as the answer.
 
 Canvas rules:
 

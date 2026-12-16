@@ -372,6 +372,7 @@ def answer_rank_notes(state: dict[str, Any]) -> str:
             continue
         top_belief, answer_belief = (format_belief(probability_from_cost(truth_costs[node_id])) for node_id in (top_id, answer_id))
         # Judged on the shown belief so a note never claims "ranks higher (belief 67% against 67%)".
+        # format_belief is monotonic in truth cost, so after the strict cost check above, != means strictly higher.
         if top_belief == answer_belief:
             continue
         notes.append(
