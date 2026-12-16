@@ -8,24 +8,25 @@ from typing import Any
 
 from .models import BELIEF_NODE_TYPES, FACTOR_RELATIONS
 from .state import by_id, edge_id
-from .utils import require_finite_float, require_non_negative_float
+from .utils import require_non_negative_float
 
 
-# Scores are tiers, not calibrated numbers: authored decimals claimed a precision that the
-# A/B runs showed does not exist. One table per kind turns a tier into the number the
-# belief math needs.
-CLAIM_SCORE_PROBABILITY = {1: 0.1, 2: 0.3, 3: 0.5, 4: 0.7, 5: 0.9}
-# The ratios agents wrote most often. `contradicts` uses the reciprocal.
-EVIDENCE_SCORE_RATIO = {1: 1.2, 2: 1.5, 3: 2.0, 4: 3.0, 5: 5.0}
-DEFAULT_CLAIM_SCORE = {"observation": 5, "hypothesis": 3}
-DEFAULT_EVIDENCE_SCORE = 3
+# Direct probabilities and Bayesian likelihood ratios with defaults, so an author writes a
+# number only where the default is wrong (ADR 0020). Only mathematical and semantic invariants
+# are enforced: prior in (0, 1), supports > 1, contradicts in (0, 1).
+DEFAULT_CLAIM_PRIOR = {"observation": 0.95, "hypothesis": 0.5}
+DEFAULT_EVIDENCE_RATIO = {"supports": 2.0, "contradicts": 0.5}
 EVIDENCE_EDGE_TYPES = ("supports", "contradicts")
+# Observation contradictions at ÷5 (likelihood_ratio <= 0.2) or stronger are marked on the
+# node label and detail card so a strong conflict stays visible beside stacked support.
+STRONG_CONTRADICTION_RATIO = 0.2
 # A ruled-out claim is a status, not a weight: any finite ratio loses to enough stacked
 # support, which left user-rejected answers rendering at 95%. The cap applies after all
 # evidence, to the claim and to every claim resting on it through `premise_of`, grouped or
 # not, so neither stacked support nor a premise group lifts it back.
 RULED_OUT_EDGE_TYPE = "rules_out"
 RULED_OUT_BELIEF = 0.001
+
 
 class RemovedInputError(ValueError):
     """An input the state format no longer takes; validation names its replacement."""
@@ -41,65 +42,109 @@ REMOVED_NODE_TYPES = {
     "move answer_kind onto that edge",
 }
 
-# Fields the 1-5 `score` replaced. `posterior` let an author overrule the graph's own
-# evidence; belief always follows the recorded inputs.
-REMOVED_NODE_SCORE_FIELDS = ("prior", "confidence", "probability", "posterior")
-REMOVED_EDGE_SCORE_FIELDS = ("likelihood", "likelihood_ratio")
+# Fields replaced by direct `prior` on claims and `likelihood_ratio` on evidence edges (ADR 0020).
+# `posterior` let an author overrule the graph's own evidence; belief always follows the recorded inputs.
+REMOVED_NODE_PRIOR_FIELDS = ("score", "confidence", "probability", "posterior")
+REMOVED_EDGE_WEIGHT_FIELDS = ("score", "likelihood")
 # A group names its edges, which already carry the relation, the target, and the sources.
 REMOVED_GROUP_FIELDS = {
+    "score": "use joint_probability for premise_of groups, or likelihood_ratio for supports/contradicts groups",
     "relation": "list the grouped edge ids in edges",
     "target": "list the grouped edge ids in edges",
     "inputs": "list the grouped edge ids in edges",
-    "aggregation": "use score, an integer from 1 to 5",
+    "aggregation": "use joint_probability for premise_of groups, or likelihood_ratio for supports/contradicts groups",
     "reason": "use note",
+    "effective_truth_cost": "belief is computed when the graph is rendered",
 }
 
 
-def require_score(value: Any, field: str = "score") -> int:
-    # bool is an int subclass; True must not pass as score 1. JSON Schema counts 3.0 as an integer.
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value not in CLAIM_SCORE_PROBABILITY:
-        raise ValueError(f"{field} must be an integer from 1 to 5, got {value!r}")
-    return int(value)
+def _require_finite_number(value: Any, field: str) -> float:
+    # bool is an int subclass; True/False must not pass as numeric values, and strings are not JSON numbers.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field} must be a finite number, got {value!r}")
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"{field} must be representable as a finite number") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{field} must be finite, got {value!r}")
+    return number
 
 
-def removed_score_field_message(owner: str, field: str) -> str:
-    return f"{owner}: {field} was removed; use score, an integer from 1 to 5, or omit it to take the default"
+def removed_node_prior_message(owner: str, field: str) -> str:
+    return f"{owner}: {field} was removed; use prior, a probability in (0, 1), or omit it to take the default"
 
 
-def require_probability(value: Any, field: str = "probability") -> float:
-    probability = require_finite_float(value, field)
-    if not 0 < probability <= 1:
-        raise ValueError(f"{field} must be in (0, 1], got {probability}")
+def removed_edge_weight_message(owner: str, field: str) -> str:
+    return (
+        f"{owner}: {field} was removed; use likelihood_ratio (> 1 for supports, in (0, 1) for contradicts), "
+        "or omit it to take the default"
+    )
+
+
+def require_probability(value: Any, field: str = "prior") -> float:
+    """Validate a probability strictly in (0, 1): 0 and 1 yield infinite log-odds."""
+    probability = _require_finite_number(value, field)
+    if not 0 < probability < 1:
+        raise ValueError(f"{field} must be in (0, 1), got {probability!r}")
     return probability
+
+
+def require_likelihood_ratio(value: Any, relation: str, field: str = "likelihood_ratio") -> float:
+    """Validate a Bayesian likelihood ratio matching its edge direction."""
+    ratio = _require_finite_number(value, field)
+    if relation == "supports":
+        if not ratio > 1:
+            raise ValueError(f"{field} for supports must be > 1, got {ratio!r}")
+        return ratio
+    if relation == "contradicts":
+        if not 0 < ratio < 1:
+            raise ValueError(f"{field} for contradicts must be in (0, 1), got {ratio!r}")
+        return ratio
+    raise ValueError(f"{field} is only valid on supports/contradicts, got {relation!r}")
 
 
 def probability_cost(value: Any, field: str = "probability") -> float:
     return -math.log(require_probability(value, field))
 
 
-def evidence_ratio(score: Any, relation: str, field: str = "score") -> float:
-    ratio = EVIDENCE_SCORE_RATIO[require_score(score, field)]
-    return 1 / ratio if relation == "contradicts" else ratio
-
-
 def likelihood_ratio_from_edge(edge: dict[str, Any]) -> float:
-    """Ratio of an evidence edge: its score, or the default, through the table."""
-    for field in REMOVED_EDGE_SCORE_FIELDS:
+    """Likelihood ratio of an evidence edge: its authored value, or the default."""
+    for field in REMOVED_EDGE_WEIGHT_FIELDS:
         if field in edge:
-            raise ValueError(removed_score_field_message(f"edge {edge_id(edge)}", field))
-    return evidence_ratio(edge.get("score", DEFAULT_EVIDENCE_SCORE), str(edge.get("type")))
+            raise RemovedInputError(removed_edge_weight_message(f"edge {edge_id(edge)}", field))
+    relation = str(edge.get("type"))
+    if "likelihood_ratio" not in edge:
+        return DEFAULT_EVIDENCE_RATIO[relation]
+    return require_likelihood_ratio(edge["likelihood_ratio"], relation)
 
 
 @dataclass(frozen=True)
 class EdgeGroup:
-    """Edges into one target that count once, at one combined score."""
+    """Edges into one target that count once, at one combined probability or likelihood ratio."""
 
     group_id: str
     relation: str
     target: str
     edge_ids: tuple[str, ...]
     sources: tuple[str, ...]
-    score: int
+    # joint_probability for premise_of groups; likelihood_ratio for supports/contradicts groups.
+    weight: float
+
+
+def removed_factor_field_errors(factors: list[Any]) -> list[str]:
+    """Reject removed factor fields with messages naming their replacements."""
+    errors: list[str] = []
+    for index, factor in enumerate(factors):
+        if not isinstance(factor, dict):
+            continue
+        label = f"factors[{index}]"
+        errors.extend(
+            f"{label}: {field} was removed; {replacement}"
+            for field, replacement in REMOVED_GROUP_FIELDS.items()
+            if field in factor
+        )
+    return errors
 
 
 def resolve_edge_groups(state: dict[str, Any]) -> tuple[list[EdgeGroup], list[str]]:
@@ -123,14 +168,14 @@ def resolve_edge_groups(state: dict[str, Any]) -> tuple[list[EdgeGroup], list[st
         edge_ids = factor.get("edges")
         if (
             not isinstance(edge_ids, list)
-            or not all(isinstance(edge_id, str) and edge_id for edge_id in edge_ids)
+            or not all(isinstance(eid, str) and eid for eid in edge_ids)
             or len(set(edge_ids)) < 2
             or len(set(edge_ids)) != len(edge_ids)
         ):
             found.append(f"{label}.edges must list at least two different edge ids")
             edge_ids = []
-        found.extend(f"{label}.edges references missing edge {edge_id!r}" for edge_id in edge_ids if edge_id not in edges)
-        members = [edges[edge_id] for edge_id in edge_ids if edge_id in edges]
+        found.extend(f"{label}.edges references missing edge {eid!r}" for eid in edge_ids if eid not in edges)
+        members = [edges[eid] for eid in edge_ids if eid in edges]
         relations = sorted({str(member.get("type")) for member in members})
         targets = sorted({str(member.get("to")) for member in members})
         if len(relations) > 1:
@@ -144,27 +189,66 @@ def resolve_edge_groups(state: dict[str, Any]) -> tuple[list[EdgeGroup], list[st
             if member_id in grouped_by:
                 found.append(f"{label}: edge {member_id} is already grouped by {grouped_by[member_id]}")
             grouped_by.setdefault(member_id, name)
-            if "score" in member:
-                found.append(f"{label}: edge {member_id} is grouped by {name} and must not carry its own score; the group's score is the one number")
+            if "likelihood_ratio" in member:
+                found.append(
+                    f"{label}: edge {member_id} is grouped by {name} and must not carry its own likelihood_ratio; "
+                    "the group's likelihood_ratio is the one number"
+                )
 
-        if "score" not in factor:
-            found.append(f"{label}.score is required: the combined score of the grouped edges, an integer from 1 to 5")
+        weight: float | None = None
+        relation = relations[0] if len(relations) == 1 and relations[0] in FACTOR_RELATIONS else None
+        if relation == "premise_of":
+            if "likelihood_ratio" in factor:
+                found.append(f"{label}: premise_of group takes joint_probability, not likelihood_ratio")
+            if "joint_probability" not in factor:
+                found.append(f"{label}.joint_probability is required for a premise_of group, a probability in (0, 1)")
+            else:
+                try:
+                    weight = require_probability(factor["joint_probability"], f"{label}.joint_probability")
+                except ValueError as exc:
+                    found.append(str(exc))
+        elif relation in EVIDENCE_EDGE_TYPES:
+            if "joint_probability" in factor:
+                found.append(f"{label}: {relation} group takes likelihood_ratio, not joint_probability")
+            if "likelihood_ratio" not in factor:
+                found.append(f"{label}.likelihood_ratio is required for a {relation} group")
+            else:
+                try:
+                    weight = require_likelihood_ratio(factor["likelihood_ratio"], relation, f"{label}.likelihood_ratio")
+                except ValueError as exc:
+                    found.append(str(exc))
         else:
-            try:
-                require_score(factor["score"], f"{label}.score")
-            except ValueError as exc:
-                found.append(str(exc))
+            has_jp = "joint_probability" in factor
+            has_lr = "likelihood_ratio" in factor
+            if has_jp and has_lr:
+                found.append(f"{label} must set only one of joint_probability or likelihood_ratio")
+            elif not has_jp and not has_lr and "score" not in factor:
+                found.append(
+                    f"{label} requires joint_probability (for premise_of groups) or likelihood_ratio (for supports/contradicts groups)"
+                )
+            if has_jp:
+                try:
+                    require_probability(factor["joint_probability"], f"{label}.joint_probability")
+                except ValueError as exc:
+                    found.append(str(exc))
+            if has_lr:
+                try:
+                    ratio = _require_finite_number(factor["likelihood_ratio"], f"{label}.likelihood_ratio")
+                    if ratio <= 0 or ratio == 1:
+                        found.append(f"{label}.likelihood_ratio must be > 0 and not 1, got {ratio!r}")
+                except ValueError as exc:
+                    found.append(str(exc))
 
         errors.extend(found)
-        if not found:
+        if not found and relation is not None and weight is not None:
             groups.append(
                 EdgeGroup(
                     group_id=name,
-                    relation=relations[0],
+                    relation=relation,
                     target=targets[0],
                     edge_ids=tuple(edge_ids),
                     sources=tuple(str(member.get("from")) for member in members),
-                    score=int(factor["score"]),
+                    weight=weight,
                 )
             )
     return groups, errors
@@ -227,6 +311,26 @@ def format_belief(probability: float) -> str:
     return f"{percent}%"
 
 
+def format_factor(factor: float) -> str:
+    """Format an odds multiplier or divisor (> 1) cleanly for readers."""
+    if factor >= 1e6:
+        return f"{factor:.3g}"
+    if factor >= 1000:
+        return f"{round(factor)}"
+    formatted = f"{factor:.3g}"
+    if formatted == "1" and factor > 1:
+        # Avoid printing ×1 or ÷1 for a ratio like 1.001 that strictly moves odds.
+        formatted = f"{factor:.6g}"
+        if formatted == "1":
+            return "1+"
+    return formatted
+
+
+def format_number(value: float) -> str:
+    """Compact authored number for the index file."""
+    return f"{float(value):g}"
+
+
 def node_belief_label(node: dict[str, Any], effective_truth_cost: float) -> str:
     """Label a claim's effective belief; objectives/actions have no truth score."""
     if node.get("type") not in BELIEF_NODE_TYPES:
@@ -237,7 +341,7 @@ def node_belief_label(node: dict[str, Any], effective_truth_cost: float) -> str:
 @dataclass(frozen=True)
 class Challenge:
     """The strongest recorded case against a claim, for a reader: `ruled out by O7`, or
-    `÷5 by O6` for a top-score contradiction from observations."""
+    `÷5 by O6` (or stronger, e.g. `÷10 by O6`) for strong contradictions from observations."""
 
     lead: str
     sources: tuple[str, ...]
@@ -249,43 +353,58 @@ class Challenge:
 def strongest_challenges(state: dict[str, Any]) -> dict[str, Challenge]:
     """Per claim, its strongest challenge, if any.
 
-    A top-score contradiction can sit beside a high belief when enough support outweighs it;
-    the mark keeps that conflict in view apart from the number. Only observation sources
-    count: a claim source divides by less than its score says, scaled by its own belief.
+    A strong contradiction (÷5 or stronger) can sit beside a high belief when enough support
+    outweighs it; the mark keeps that conflict in view apart from the number. Only observation
+    sources count: a claim source divides by less than its ratio says, scaled by its own belief.
     """
-    top_score = max(EVIDENCE_SCORE_RATIO)
     nodes = {node.get("id"): node for node in state.get("nodes", []) if isinstance(node, dict)}
 
     def all_observed(sources: tuple[str, ...]) -> bool:
         return all(nodes.get(source, {}).get("type") == "observation" for source in sources)
 
     ruled_out_by: dict[str, list[str]] = {}
-    contradicted_by: dict[str, list[str]] = {}
+    strong_contradictions: dict[str, list[tuple[float, tuple[str, ...]]]] = {}
     groups, _ = resolve_edge_groups(state)
-    grouped_edge_ids = {edge_id for group in groups for edge_id in group.edge_ids}
+    grouped_edge_ids = {eid for group in groups for eid in group.edge_ids}
     for edge in state.get("edges", []):
         if not isinstance(edge, dict):
             continue
         source, target, relation = str(edge.get("from")), str(edge.get("to")), edge.get("type")
         if relation == RULED_OUT_EDGE_TYPE:
             ruled_out_by.setdefault(target, []).append(source)
-        elif relation == "contradicts" and edge.get("score") == top_score and edge_id(edge) not in grouped_edge_ids and all_observed((source,)):
-            contradicted_by.setdefault(target, []).append(source)
+        elif relation == "contradicts" and edge_id(edge) not in grouped_edge_ids and all_observed((source,)):
+            raw_ratio = edge.get("likelihood_ratio", DEFAULT_EVIDENCE_RATIO["contradicts"])
+            if isinstance(raw_ratio, bool) or not isinstance(raw_ratio, (int, float)):
+                continue
+            ratio = float(raw_ratio)
+            if not math.isfinite(ratio) or not 0 < ratio < 1:
+                continue
+            if ratio <= STRONG_CONTRADICTION_RATIO + 1e-12:
+                strong_contradictions.setdefault(target, []).append((ratio, (source,)))
     for group in groups:
-        if group.relation == "contradicts" and group.score == top_score and all_observed(group.sources):
-            contradicted_by.setdefault(group.target, []).extend(group.sources)
-    top_ratio = f"÷{EVIDENCE_SCORE_RATIO[top_score]:g} by"
-    return {
-        **{target: Challenge(top_ratio, tuple(sources)) for target, sources in contradicted_by.items()},
-        **{target: Challenge("ruled out by", tuple(sources)) for target, sources in ruled_out_by.items()},
-    }
+        if group.relation == "contradicts" and all_observed(group.sources) and group.weight <= STRONG_CONTRADICTION_RATIO + 1e-12:
+            strong_contradictions.setdefault(group.target, []).append((group.weight, group.sources))
+
+    challenges: dict[str, Challenge] = {}
+    for target, entries in strong_contradictions.items():
+        min_ratio = min(ratio for ratio, _ in entries)
+        strongest_sources = tuple(
+            source
+            for ratio, sources in entries
+            if math.isclose(ratio, min_ratio, rel_tol=1e-9, abs_tol=0.0)
+            for source in sources
+        )
+        challenges[target] = Challenge(f"÷{format_factor(1.0 / min_ratio)} by", strongest_sources)
+    for target, sources in ruled_out_by.items():
+        challenges[target] = Challenge("ruled out by", tuple(sources))
+    return challenges
 
 
 def node_prior(node: dict[str, Any] | None, premise_backed: bool = False) -> float | None:
-    """Probability a claim's own score sets, or its type default when nothing else gives it a belief.
+    """Probability a claim's own prior sets, or its type default when nothing else gives it a belief.
 
     None when no prior applies. A premise-backed claim has none: it is deduced from its premises
-    and takes no score (`truth_inputs` rejects one), and a default on every deduced claim would
+    and takes no prior (`truth_inputs` rejects one), and a default on every deduced claim would
     halve belief at each step of a chain. Goals, constraints, and tests have none either.
     """
 
@@ -293,14 +412,14 @@ def node_prior(node: dict[str, Any] | None, premise_backed: bool = False) -> flo
         return None
     # Direct cost consumers do not necessarily run validation first; reject removed
     # inputs rather than silently computing without them.
-    for field in REMOVED_NODE_SCORE_FIELDS:
+    for field in REMOVED_NODE_PRIOR_FIELDS:
         if field in node:
-            raise RemovedInputError(removed_score_field_message(f"node {node.get('id')}", field))
+            raise RemovedInputError(removed_node_prior_message(f"node {node.get('id')}", field))
     if node.get("type") not in BELIEF_NODE_TYPES or premise_backed:
         return None
-    if "score" in node:
-        return CLAIM_SCORE_PROBABILITY[require_score(node["score"])]
-    return CLAIM_SCORE_PROBABILITY[DEFAULT_CLAIM_SCORE[str(node["type"])]]
+    if "prior" in node:
+        return require_probability(node["prior"], "prior")
+    return DEFAULT_CLAIM_PRIOR[str(node["type"])]
 
 
 def node_local_truth_cost(node: dict[str, Any] | None, premise_backed: bool = False) -> float:
@@ -315,18 +434,20 @@ def node_priors(state: dict[str, Any]) -> dict[str, float | None]:
     return {node_id: node_prior(node, node_id in inputs.premise_backed_nodes) for node_id, node in inputs.nodes.items()}
 
 
-def edge_weight_label(relation: str, score: int | None) -> str:
-    """How far an edge or group moves its target, for a reader: the number the score stands for.
+def edge_weight_label(relation: str, weight: float | None) -> str:
+    """How far an edge or group moves its target, for a reader.
 
     Evidence multiplies or divides the odds (`×2`, `÷5`), the default included. A premise
     group counts as one joint probability. An ungrouped premise has no weight of its own.
     """
     if relation in EVIDENCE_EDGE_TYPES:
-        ratio = EVIDENCE_SCORE_RATIO[require_score(DEFAULT_EVIDENCE_SCORE if score is None else score)]
-        return f"{'÷' if relation == 'contradicts' else '×'}{ratio:g}"
-    if score is None:
+        ratio = DEFAULT_EVIDENCE_RATIO[relation] if weight is None else require_likelihood_ratio(weight, relation)
+        if relation == "contradicts":
+            return f"÷{format_factor(1.0 / ratio)}"
+        return f"×{format_factor(ratio)}"
+    if weight is None:
         return ""
-    return f"joint {format_belief(CLAIM_SCORE_PROBABILITY[require_score(score)])}"
+    return f"joint {format_belief(require_probability(weight, 'joint_probability'))}"
 
 
 def assert_acyclic_premise_dependencies(premise_sources: dict[str, list[str]]) -> None:
@@ -358,13 +479,13 @@ class EvidenceUpdate:
     source_ids: tuple[str, ...]
 
 
-class ScoredDeductionError(ValueError):
-    """A claim deduced from its premises (`premise_of` edges) carries a score of its own."""
+class PriorOnDeductionError(ValueError):
+    """A claim deduced from its premises (`premise_of` edges) carries a prior of its own."""
 
 
-def scored_deduction_message(node_ids: list[str]) -> str:
+def prior_on_deduction_message(node_ids: list[str]) -> str:
     return (
-        f"score on {', '.join(node_ids)}: a claim with premise_of edges into it takes its belief from those premises and carries no score; unset it. "
+        f"prior on {', '.join(node_ids)}: a claim with premise_of edges into it takes its belief from those premises and carries no prior; unset it. "
         "If the premises would not make it certain, add what is missing as a premise of its own, a hypothesis; "
         "if it would survive losing one of them, link that one by supports instead"
     )
@@ -399,7 +520,7 @@ def truth_inputs(state: dict[str, Any]) -> TruthInputs:
     groups, group_errors = resolve_edge_groups(state)
     if group_errors:
         raise ValueError(group_errors[0])
-    grouped_edge_ids = {edge_id for group in groups for edge_id in group.edge_ids}
+    grouped_edge_ids = {eid for group in groups for eid in group.edge_ids}
 
     premise_sources: dict[str, list[str]] = {node_id: [] for node_id in nodes}
     ungrouped_premise_sources: dict[str, list[str]] = {node_id: [] for node_id in nodes}
@@ -439,27 +560,26 @@ def truth_inputs(state: dict[str, Any]) -> TruthInputs:
             ruled_out_nodes.add(dst)
     assert_acyclic_premise_dependencies(truth_dependencies)
 
-    # A group is an explicit bundle of dependent edges; its score replaces theirs.
+    # A group is an explicit bundle of dependent edges; its weight replaces theirs.
     premise_group_costs: dict[str, list[float]] = {node_id: [] for node_id in nodes}
     for group in groups:
         if group.target not in nodes or any(source not in nodes for source in group.sources):
             continue
         if group.relation == "premise_of":
-            premise_group_costs[group.target].append(probability_cost(CLAIM_SCORE_PROBABILITY[group.score]))
+            premise_group_costs[group.target].append(probability_cost(group.weight, "joint_probability"))
         else:
-            ratio = evidence_ratio(group.score, group.relation)
-            evidence_updates.setdefault(group.target, []).append(EvidenceUpdate(math.log(ratio), group.sources))
+            evidence_updates.setdefault(group.target, []).append(EvidenceUpdate(math.log(group.weight), group.sources))
 
     premise_backed_nodes = {
         node_id
         for node_id in nodes
         if premise_group_costs[node_id] or premise_sources[node_id]
     }
-    # A score meant a prior while the claim was open and a doubt about the step once
-    # premises arrived, so a lemma scored 2 fell from 30% to 27% when proved (ADR 0016).
-    scored_deductions = sorted(node_id for node_id in premise_backed_nodes if "score" in nodes[node_id])
-    if scored_deductions:
-        raise ScoredDeductionError(scored_deduction_message(scored_deductions))
+    # A prior meant the claim's starting probability while open and a doubt about the step once
+    # premises arrived, so a lemma at 0.3 fell to 27% when proved (ADR 0016).
+    prior_on_deductions = sorted(node_id for node_id in premise_backed_nodes if "prior" in nodes[node_id])
+    if prior_on_deductions:
+        raise PriorOnDeductionError(prior_on_deduction_message(prior_on_deductions))
 
     return TruthInputs(
         nodes=nodes,
@@ -484,13 +604,13 @@ def _resting_on(roots: set[str], premise_sources: dict[str, list[str]]) -> set[s
 
 
 def evidence_grounded_node_ids(inputs: TruthInputs) -> set[str]:
-    """Claims whose belief is earned from observations rather than hand-set scores.
+    """Claims whose belief is earned from observations rather than hand-set priors.
 
     Observations are the base. A claim is grounded when every one of its
     premises (`premise_of` edges) is grounded, or when its evidence favors it (net
     likelihood ratio > 1) counting supporting updates only from grounded sources
     and contradicting updates from any source: unbacked support cannot lift a
-    claim, but unbacked doubt still weighs. A score never grounds a
+    claim, but unbacked doubt still weighs. A prior never grounds a
     claim. Evidence cycles between claims are rejected by `truth_inputs`.
     """
 
@@ -523,10 +643,10 @@ def node_effective_truth_costs(state: dict[str, Any]) -> dict[str, float]:
 
     Incoming `premise_of` edges are required premises and contribute source truth
     cost to the target's base belief. A `premise_of` group replaces its members'
-    costs with the joint probability of its score.
+    costs with its `joint_probability`.
     Incoming `supports`/`contradicts` edges update that base belief in odds
-    space; a group replaces its members' updates with one at its score.
-    Computed beliefs are returned as costs; `score` is never rewritten.
+    space; a group replaces its members' updates with its `likelihood_ratio`.
+    Computed beliefs are returned as costs; authored inputs are never rewritten.
     """
 
     inputs = truth_inputs(state)
@@ -536,16 +656,23 @@ def node_effective_truth_costs(state: dict[str, Any]) -> dict[str, float]:
 
     def effective_log_likelihood_ratio(update: EvidenceUpdate) -> float:
         # Observation ratios already include source reliability. A claim is only as
-        # strong as its belief b: ratio r acts as 1 + b * (r - 1), treating a false
-        # source as uninformative. Unbacked support is ignored; doubt always weighs.
+        # strong as its belief b = exp(-c): ratio r acts as (1 - b) + b * r, treating
+        # a false source as uninformative. Unbacked support is ignored; doubt always weighs.
         claim_sources = [source for source in update.source_ids if inputs.nodes[source].get("type") != "observation"]
         if not claim_sources:
             return update.log_likelihood_ratio
         if update.log_likelihood_ratio > 0 and not all(source in evidence_grounded for source in update.source_ids):
             return 0.0
         # Group sources are treated as jointly true with independent beliefs.
-        source_belief = math.exp(-sum(effective_cost(source) for source in claim_sources))
-        return math.log1p(source_belief * math.expm1(update.log_likelihood_ratio))
+        # Compute log((1 - b) + b * r) = log(-expm1(-c) + exp(log_r - c)) in log space
+        # so extreme ratios and c == 0 never overflow expm1 or hit log1p(-1).
+        source_cost = sum(effective_cost(source) for source in claim_sources)
+        if source_cost <= 0.0:
+            return update.log_likelihood_ratio
+        log_false = math.log(-math.expm1(-source_cost))
+        log_true_r = update.log_likelihood_ratio - source_cost
+        high = max(log_false, log_true_r)
+        return high + math.log1p(math.exp(-abs(log_false - log_true_r)))
 
     def effective_cost(node_id: str) -> float:
         if node_id in memo:

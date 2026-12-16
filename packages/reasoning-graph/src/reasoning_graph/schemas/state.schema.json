@@ -60,12 +60,7 @@
     "probability": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "maximum": 1
-    },
-    "score": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 5
+      "exclusiveMaximum": 1
     },
     "stringList": {
       "type": "array",
@@ -87,11 +82,11 @@
         }
       }
     },
-    "scoreStipulation": {
-      "description": "Goals, constraints, and tests are objectives, boundaries, or actions, not claims; they carry no score.",
+    "priorStipulation": {
+      "description": "Goals, constraints, and tests are objectives, boundaries, or actions, not claims; they carry no prior.",
       "not": {
         "required": [
-          "score"
+          "prior"
         ]
       }
     },
@@ -138,9 +133,9 @@
           "pattern": "\\S",
           "description": "Test nodes only: why this check cannot be run here. A not-run test settles the test-result gate and must have no result observation."
         },
-        "score": {
-          "$ref": "#/$defs/score",
-          "description": "Optional 1-5 tier for a claim: 1 very unlikely, 3 open, 5 well established. Omit it to take the default: observation 5, hypothesis 3. A claim with premise_of edges into it, or a premise_of group, takes its belief from them and carries no score."
+        "prior": {
+          "$ref": "#/$defs/probability",
+          "description": "Optional prior probability in (0, 1) for a claim. Omit it to take the default: observation 0.95, hypothesis 0.5. A claim with premise_of edges into it, or a premise_of group, takes its belief from them and carries no prior."
         },
         "exhausted": {
           "type": "boolean"
@@ -166,7 +161,7 @@
             ]
           },
           "then": {
-            "$ref": "#/$defs/scoreStipulation"
+            "$ref": "#/$defs/priorStipulation"
           }
         }
       ],
@@ -174,7 +169,7 @@
         "anyOf": [
           {
             "required": [
-              "prior"
+              "score"
             ]
           },
           {
@@ -204,7 +199,7 @@
           }
         ]
       },
-      "description": "Claims take one optional 1-5 score; the CLI maps it to a probability. Goals, constraints, and tests carry no score. The removed prior/confidence/probability/posterior fields are rejected, not converted. Computed belief is not stored: it is computed when the graph is rendered. answer_kind belongs on the answers edge, not on a node."
+      "description": "Claims take one optional prior probability in (0, 1); omit it to take the default (observation 0.95, hypothesis 0.5). Goals, constraints, and tests carry no prior. The removed score/confidence/probability/posterior fields are rejected, not converted. Computed belief is not stored: it is computed when the graph is rendered. answer_kind belongs on the answers edge, not on a node."
     },
     "edge": {
       "type": "object",
@@ -237,13 +232,14 @@
             "rules_out"
           ]
         },
-        "score": {
-          "$ref": "#/$defs/score",
-          "description": "supports/contradicts only: optional 1-5 tier for how strongly the source bears on the target. Omit it to take the default 3."
+        "likelihood_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "supports/contradicts only: optional Bayesian likelihood ratio P(E|H)/P(E|¬H). Must be > 1 for supports (default 2) and in (0, 1) for contradicts (default 0.5)."
         },
         "note": {
           "type": "string",
-          "description": "Optional: why the link holds when the two texts do not make it obvious, or why its score departs from the default."
+          "description": "Optional: why the link holds when the two texts do not make it obvious, or why its likelihood_ratio departs from the default."
         },
         "answer_kind": {
           "enum": [
@@ -270,12 +266,12 @@
           },
           {
             "required": [
-              "likelihood"
+              "score"
             ]
           },
           {
             "required": [
-              "likelihood_ratio"
+              "likelihood"
             ]
           },
           {
@@ -305,6 +301,45 @@
           "if": {
             "properties": {
               "type": {
+                "const": "supports"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "likelihood_ratio": {
+                "exclusiveMinimum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "contradicts"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "likelihood_ratio": {
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "not": {
                   "enum": [
                     "supports",
@@ -320,7 +355,7 @@
           "then": {
             "not": {
               "required": [
-                "score"
+                "likelihood_ratio"
               ]
             }
           }
@@ -380,11 +415,10 @@
     "factor": {
       "type": "object",
       "additionalProperties": true,
-      "description": "A correlation group: edges into one target that share a source or cause, so they count once at one combined score. The edges carry the relation and the target.",
+      "description": "A correlation group: edges into one target that share a source or cause, so they count once at one combined probability or likelihood ratio. The edges carry the relation and the target.",
       "required": [
         "id",
-        "edges",
-        "score"
+        "edges"
       ],
       "properties": {
         "id": {
@@ -397,18 +431,53 @@
             "$ref": "#/$defs/id"
           },
           "uniqueItems": true,
-          "description": "premise_of, supports, or contradicts edges of one type into one target, each named from-to. A grouped edge carries no score of its own."
+          "description": "premise_of, supports, or contradicts edges of one type into one target, each named from-to. A grouped edge carries no likelihood_ratio of its own."
         },
-        "score": {
-          "$ref": "#/$defs/score",
-          "description": "Combined 1-5 score of the grouped edges: the joint probability tier of premise_of edges, or the joint evidence tier of supports/contradicts edges."
+        "joint_probability": {
+          "$ref": "#/$defs/probability",
+          "description": "premise_of groups only (required there): joint probability in (0, 1) that all grouped premises hold."
+        },
+        "likelihood_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "not": {
+            "const": 1
+          },
+          "description": "supports/contradicts groups only (required there): combined likelihood ratio (> 1 for supports, in (0, 1) for contradicts)."
         },
         "note": {
           "type": "string"
         }
       },
+      "oneOf": [
+        {
+          "required": [
+            "joint_probability"
+          ],
+          "not": {
+            "required": [
+              "likelihood_ratio"
+            ]
+          }
+        },
+        {
+          "required": [
+            "likelihood_ratio"
+          ],
+          "not": {
+            "required": [
+              "joint_probability"
+            ]
+          }
+        }
+      ],
       "not": {
         "anyOf": [
+          {
+            "required": [
+              "score"
+            ]
+          },
           {
             "required": [
               "relation"
@@ -432,11 +501,6 @@
           {
             "required": [
               "reason"
-            ]
-          },
-          {
-            "required": [
-              "likelihood_ratio"
             ]
           },
           {

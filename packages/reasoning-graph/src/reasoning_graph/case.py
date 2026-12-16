@@ -46,8 +46,8 @@ class CaseLink:
     # The target of the edge: the node this link argues for or against.
     target: str
     node: CaseNode
-    # The edge's own score, or its group's; None when the default applies.
-    score: int | None
+    # The edge's own likelihood_ratio, or its group's weight (likelihood_ratio or joint_probability); None when the default applies.
+    weight: float | None
     group: str | None
     # True when the node was already laid out earlier in the case: it is referenced, not repeated.
     reference: bool
@@ -131,12 +131,12 @@ class _CaseGraph:
 
     def link(self, edge: dict[str, Any], reference: bool, reasons: tuple[CaseLink, ...] = ()) -> CaseLink:
         group = self.group_of_edge.get(edge_id(edge))
-        score = edge.get("score", group.score if group else None)
+        weight = edge.get("likelihood_ratio", group.weight if group else None)
         return CaseLink(
             relation=edge_type(edge),
             target=str(edge["to"]),
             node=self.case_node(str(edge["from"])),
-            score=score,
+            weight=weight,
             group=group.group_id if group else None,
             reference=reference,
             reasons=reasons,

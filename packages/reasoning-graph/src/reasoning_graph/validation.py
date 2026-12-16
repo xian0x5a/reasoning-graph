@@ -6,17 +6,20 @@ from typing import Any
 
 from .costs import (
     EVIDENCE_EDGE_TYPES,
-    REMOVED_EDGE_SCORE_FIELDS,
     REMOVED_EDGE_TYPES,
-    REMOVED_NODE_SCORE_FIELDS,
+    REMOVED_EDGE_WEIGHT_FIELDS,
+    REMOVED_NODE_PRIOR_FIELDS,
     REMOVED_NODE_TYPES,
     RULED_OUT_EDGE_TYPE,
+    PriorOnDeductionError,
     RemovedInputError,
-    ScoredDeductionError,
     assert_acyclic_premise_dependencies,
     node_effective_truth_costs,
-    removed_score_field_message,
-    require_score,
+    removed_edge_weight_message,
+    removed_factor_field_errors,
+    removed_node_prior_message,
+    require_likelihood_ratio,
+    require_probability,
     resolve_edge_groups,
 )
 from .models import ANSWER_KINDS, BELIEF_NODE_TYPES, EDGE_TYPES, EPISTEMIC_GOAL_MARKERS, NODE_TYPES, RESULT_NODE_TYPES, ValidationResult
@@ -46,8 +49,8 @@ REMOVED_SECTIONS = {
 }
 
 
-def authored_field_errors(nodes: list[Any], edges: list[Any]) -> list[str]:
-    """Reject removed fields, and scores off the scale or on objects that take none.
+def authored_field_errors(nodes: list[Any], edges: list[Any], factors: list[Any] = ()) -> list[str]:
+    """Reject removed fields, and priors or likelihood ratios out of domain or on objects that take none.
 
     `record` runs this on a patch's additions too, so a removed field names its replacement
     there instead of failing with the schema's generic message. It also runs on a state of the
@@ -67,16 +70,16 @@ def authored_field_errors(nodes: list[Any], edges: list[Any]) -> list[str]:
         if isinstance(node.get("id"), str) and "-" in node["id"]:
             # `O1-H1` has to read as one edge, from O1 to H1.
             errors.append(f"node id {node['id']!r} contains a hyphen; an edge is named from-to, so a node id takes none")
-        errors.extend(removed_score_field_message(owner, field) for field in REMOVED_NODE_SCORE_FIELDS if field in node)
+        errors.extend(removed_node_prior_message(owner, field) for field in REMOVED_NODE_PRIOR_FIELDS if field in node)
         if "belief" in node:
             errors.append(f"{owner}: belief was removed from the state; it is computed when the graph is rendered; delete the field")
-        if "score" not in node:
+        if "prior" not in node:
             continue
         if node_type not in BELIEF_NODE_TYPES:
-            errors.append(f"{owner}: score is only valid on observation and hypothesis nodes")
+            errors.append(f"{owner}: prior is only valid on observation and hypothesis nodes")
             continue
         try:
-            require_score(node["score"])
+            require_probability(node["prior"], "prior")
         except ValueError as exc:
             errors.append(f"{owner}: {exc}")
     for index, edge in enumerate(edges):
@@ -89,22 +92,24 @@ def authored_field_errors(nodes: list[Any], edges: list[Any]) -> list[str]:
         if "id" in edge:
             # Agents wrote from-to as the id in 225 of 245 edges, the same thing twice.
             errors.append(f"{owner}: id was removed; an edge is identified by its ends, as from-to; delete the field")
-        errors.extend(removed_score_field_message(owner, field) for field in REMOVED_EDGE_SCORE_FIELDS if field in edge)
+        errors.extend(removed_edge_weight_message(owner, field) for field in REMOVED_EDGE_WEIGHT_FIELDS if field in edge)
         if "label" in edge:
             errors.append(f"{owner}: label was removed; the relation is the type field; delete the field")
         if "reasoning" in edge:
             # `reasoning` was 45% of edge bytes and mostly restated the two node texts.
             errors.append(f"{owner}: reasoning was removed; use the optional note, or leave the link unexplained when the two texts make it obvious")
         errors.extend(answer_kind_errors(edge))
-        if "score" not in edge:
+        if "likelihood_ratio" not in edge:
             continue
         if edge_type not in EVIDENCE_EDGE_TYPES:
-            errors.append(f"{owner}: score is only valid on supports/contradicts edges")
+            errors.append(f"{owner}: likelihood_ratio is only valid on supports/contradicts edges")
             continue
         try:
-            require_score(edge["score"])
+            require_likelihood_ratio(edge["likelihood_ratio"], edge_type, "likelihood_ratio")
         except ValueError as exc:
             errors.append(f"{owner}: {exc}")
+    if factors:
+        errors.extend(removed_factor_field_errors(factors))
     return errors
 
 
@@ -301,7 +306,7 @@ def graph_rule_result(state: dict[str, Any]) -> ValidationResult:
         ignored_legacy_fields = sorted(field for field in ("hard", "mode", "strength") if field in edge)
         if ignored_legacy_fields:
             warnings.append(
-                f"edge {i} uses ignored legacy field(s) {', '.join(ignored_legacy_fields)}; use score on supports/contradicts edges"
+                f"edge {i} uses ignored legacy field(s) {', '.join(ignored_legacy_fields)}; use likelihood_ratio on supports/contradicts edges"
             )
         src_type = nodes_by_id.get(src, {}).get("type")
         dst_type = nodes_by_id.get(dst, {}).get("type")
@@ -369,7 +374,7 @@ def graph_rule_result(state: dict[str, Any]) -> ValidationResult:
     try:
         # Computed only to catch inputs the belief math rejects, such as an evidence cycle.
         node_effective_truth_costs(state)
-    except ScoredDeductionError as exc:
+    except PriorOnDeductionError as exc:
         errors.append(str(exc))
     except RemovedInputError:
         pass  # authored_field_errors already named the replacement

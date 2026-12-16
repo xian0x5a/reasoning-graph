@@ -59,4 +59,5 @@ def select_visual_factors(
 
 def compact_factor_label(factor: VisualFactor) -> str:
     """Return shared compact label for Mermaid and offline SVG factor nodes."""
-    return f"{factor.raw_id}\n{factor.relation} group, {edge_weight_label(factor.relation, factor.record.get('score'))}"
+    weight = factor.record.get("joint_probability") if factor.relation == "premise_of" else factor.record.get("likelihood_ratio")
+    return f"{factor.raw_id}\n{factor.relation} group, {edge_weight_label(factor.relation, weight)}"
