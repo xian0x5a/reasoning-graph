@@ -194,6 +194,60 @@ def test_html_leaves_a_top_ranked_or_unnamed_answer_unmarked(answer):
     assert 'class="answer-rank-note"' not in document
 
 
+@pytest.mark.parametrize(
+    "cs1_prior,cs2_prior,extra_edges,expect_note",
+    [
+        pytest.param(
+            None,
+            None,
+            [
+                {"from": "O1", "to": "CS1", "type": "supports", "likelihood_ratio": 10},
+                {"from": "O2", "to": "CS1", "type": "contradicts", "likelihood_ratio": 0.2},
+                {"from": "O3", "to": "CS2", "type": "supports", "likelihood_ratio": 2},
+            ],
+            False,
+            id="float-tie",
+        ),
+        pytest.param(0.674, 0.666, [], False, id="rounding-tie"),
+        pytest.param(0.999, 0.996, [], False, id="clamped-high-tie"),
+        pytest.param(0.004, 0.001, [], False, id="clamped-low-tie"),
+        pytest.param(0.68, 0.67, [], True, id="higher-whole-percent"),
+        pytest.param(0.996, 0.99, [], True, id="higher-clamped-high"),
+        pytest.param(0.01, 0.004, [], True, id="higher-clamped-low"),
+    ],
+)
+def test_html_rank_note_follows_displayed_belief(cs1_prior, cs2_prior, extra_edges, expect_note):
+    cs1 = {"id": "CS1", "type": "hypothesis", "text": "The gardener"}
+    cs2 = {"id": "CS2", "type": "hypothesis", "text": "The butler"}
+    if cs1_prior is not None:
+        cs1["prior"] = cs1_prior
+    if cs2_prior is not None:
+        cs2["prior"] = cs2_prior
+    nodes = [
+        {"id": "G1", "type": "goal", "text": "Who did it?"},
+        cs1,
+        cs2,
+    ]
+    if extra_edges:
+        nodes += [
+            {"id": "O1", "type": "observation", "text": "First clue"},
+            {"id": "O2", "type": "observation", "text": "Counter clue"},
+            {"id": "O3", "type": "observation", "text": "Other clue"},
+        ]
+    state = {
+        "summary": {"title": "Who did it?", "answer": "CS2"},
+        "nodes": nodes,
+        "edges": [
+            *extra_edges,
+            {"from": "CS1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
+            {"from": "CS2", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
+        ],
+    }
+    assert validate_state(state).ok
+    document = html_document(state, to_mermaid(state))
+    assert ('class="answer-rank-note"' in document) is expect_note
+
+
 @pytest.mark.parametrize("render_mode", ["mermaid", "offline"])
 def test_html_header_names_the_answer_by_id_and_text(render_mode):
     state = ranked_state("CS2")
