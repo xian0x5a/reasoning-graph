@@ -16,7 +16,7 @@ Write direct probabilities (`prior`) on claims and Bayesian likelihood ratios (`
 The likelihood ratio `P(E|H) / P(E|¬H)` is defined in `../SKILL.md`. An edge drawn from an observation that every rival explains lifts every claim it touches: a default `supports` edge (`2`) to each of two rivals shows both at 67%, where no edge leaves both at 50%.
 
 - A claim with no `prior` takes its default, unless it is deduced: it has premises (`premise_of` edges) or a premise group (choosing the edge, `../SKILL.md`). A deduced claim takes their joint belief and adds nothing of its own: a hypothesis at `prior: 0.7` that is a candidate's only premise gives the candidate belief `0.7`, not `0.35`. `record` rejects a `prior` on a deduced claim.
-- Goals, constraints, and tests carry no `prior`. Neither do `premise_of`, `yields`, `requires`, `prompts`, `answers`, and `rules_out` edges carry a `likelihood_ratio`; a test has no belief, so `yields` moves none.
+- Goals, constraints, and tests carry no `prior`. `premise_of`, `yields`, `requires`, `prompts`, `answers`, and `rules_out` edges carry no `likelihood_ratio`; a test has no belief, so `yields` moves none.
 - Certainty (`1`) and impossibility (`0`) are rejected because they produce infinite log-odds that freeze updates. An observation that settles a claim as false takes a `rules_out` edge instead (below).
 - The removed fields `score`, `confidence`, `probability`, and `posterior` on nodes and `score` and `likelihood` on edges are rejected, not converted.
 

@@ -14,7 +14,7 @@
   ],
   "edges": [
     {"from": "O1", "to": "H1", "type": "supports"},
-    {"from": "O5", "to": "H1", "type": "contradicts", "likelihood_ratio": 0.33},
+    {"from": "O5", "to": "H1", "type": "contradicts", "likelihood_ratio": 0.3333},
     {"from": "O2", "to": "H2", "type": "supports"},
     {"from": "O3", "to": "H2", "type": "supports"},
     {"from": "O1", "to": "H2", "type": "supports", "likelihood_ratio": 1.5},
@@ -22,7 +22,7 @@
     {"from": "T1", "to": "O4", "type": "yields"},
     {"from": "O4", "to": "H2", "type": "supports", "likelihood_ratio": 5},
     {"from": "O2", "to": "H3", "type": "supports", "likelihood_ratio": 1.5},
-    {"from": "O6", "to": "H3", "type": "contradicts", "likelihood_ratio": 0.33},
+    {"from": "O6", "to": "H3", "type": "contradicts", "likelihood_ratio": 0.3333},
     {"from": "H3", "to": "T2", "type": "prompts"},
     {"from": "H1", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},
     {"from": "H2", "to": "G1", "type": "answers", "answer_kind": "exact_answer"},

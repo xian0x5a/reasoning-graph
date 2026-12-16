@@ -17,6 +17,7 @@ class VisualFactor:
     relation: str
     inputs: tuple[str, ...]
     target: str
+    weight: float
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ def select_visual_factors(
             relation=group.relation,
             inputs=group.sources,
             target=group.target,
+            weight=group.weight,
         )
         for group in resolve_edge_groups(state)[0]
         if group.group_id in records and group.target in available and all(source in available for source in group.sources)
@@ -59,5 +61,4 @@ def select_visual_factors(
 
 def compact_factor_label(factor: VisualFactor) -> str:
     """Return shared compact label for Mermaid and offline SVG factor nodes."""
-    weight = factor.record.get("joint_probability") if factor.relation == "premise_of" else factor.record.get("likelihood_ratio")
-    return f"{factor.raw_id}\n{factor.relation} group, {edge_weight_label(factor.relation, weight)}"
+    return f"{factor.raw_id}\n{factor.relation} group, {edge_weight_label(factor.relation, factor.weight)}"

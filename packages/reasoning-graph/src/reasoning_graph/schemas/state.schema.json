@@ -415,7 +415,7 @@
     "factor": {
       "type": "object",
       "additionalProperties": true,
-      "description": "A correlation group: edges into one target that share a source or cause, so they count once at one combined probability or likelihood ratio. The edges carry the relation and the target.",
+      "description": "A correlation group: edges into one target that share a source or cause, so they count once at one combined probability or likelihood ratio. The edges carry the relation and the target; graph validation enforces joint_probability on premise_of groups and likelihood_ratio on supports/contradicts groups.",
       "required": [
         "id",
         "edges"
@@ -440,37 +440,12 @@
         "likelihood_ratio": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "not": {
-            "const": 1
-          },
           "description": "supports/contradicts groups only (required there): combined likelihood ratio (> 1 for supports, in (0, 1) for contradicts)."
         },
         "note": {
           "type": "string"
         }
       },
-      "oneOf": [
-        {
-          "required": [
-            "joint_probability"
-          ],
-          "not": {
-            "required": [
-              "likelihood_ratio"
-            ]
-          }
-        },
-        {
-          "required": [
-            "likelihood_ratio"
-          ],
-          "not": {
-            "required": [
-              "joint_probability"
-            ]
-          }
-        }
-      ],
       "not": {
         "anyOf": [
           {

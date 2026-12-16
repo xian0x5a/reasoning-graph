@@ -8,6 +8,8 @@ supersedes:
 
 # Scores are a five-step scale with defaults
 
+Superseded by [ADR 0020](0020-direct-priors-and-likelihood-ratios.md). Claims now take a direct `prior` in `(0, 1)`, evidence edges take a Bayesian `likelihood_ratio`, and correlation groups take `joint_probability` or `likelihood_ratio`, keeping defaults and reader-only computed belief.
+
 ## Context
 
 Claims carried a decimal `prior`, evidence edges a `likelihood` or `likelihood_ratio`, and every edge a required `reasoning` text. Three findings from the skill vs no-skill A/B and its follow-up runs (Sonnet 5, 22 True Detective items):

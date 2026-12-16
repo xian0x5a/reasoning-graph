@@ -20,6 +20,10 @@ EVIDENCE_EDGE_TYPES = ("supports", "contradicts")
 # Observation contradictions at ÷5 (likelihood_ratio <= 0.2) or stronger are marked on the
 # node label and detail card so a strong conflict stays visible beside stacked support.
 STRONG_CONTRADICTION_RATIO = 0.2
+# Log-likelihood ratios that cancel algebraically (such as log(10) + log(0.1)) can leave a
+# ~1e-15 floating-point residual; require net evidence to clear this tolerance before a claim
+# counts as evidence-grounded.
+NET_EVIDENCE_TOLERANCE = 1e-9
 # A ruled-out claim is a status, not a weight: any finite ratio loses to enough stacked
 # support, which left user-rejected answers rendering at 95%. The cap applies after all
 # evidence, to the claim and to every claim resting on it through `premise_of`, grouped or
@@ -132,18 +136,20 @@ class EdgeGroup:
     weight: float
 
 
+def _removed_factor_fields(factor: dict[str, Any], label: str) -> list[str]:
+    return [
+        f"{label}: {field} was removed; {replacement}"
+        for field, replacement in REMOVED_GROUP_FIELDS.items()
+        if field in factor
+    ]
+
+
 def removed_factor_field_errors(factors: list[Any]) -> list[str]:
     """Reject removed factor fields with messages naming their replacements."""
     errors: list[str] = []
     for index, factor in enumerate(factors):
-        if not isinstance(factor, dict):
-            continue
-        label = f"factors[{index}]"
-        errors.extend(
-            f"{label}: {field} was removed; {replacement}"
-            for field, replacement in REMOVED_GROUP_FIELDS.items()
-            if field in factor
-        )
+        if isinstance(factor, dict):
+            errors.extend(_removed_factor_fields(factor, f"factors[{index}]"))
     return errors
 
 
@@ -163,7 +169,7 @@ def resolve_edge_groups(state: dict[str, Any]) -> tuple[list[EdgeGroup], list[st
             errors.append(f"{label} must be object")
             continue
         name = factor["id"] if isinstance(factor.get("id"), str) and factor.get("id") else label
-        found = [f"{label}: {field} was removed; {replacement}" for field, replacement in REMOVED_GROUP_FIELDS.items() if field in factor]
+        found = _removed_factor_fields(factor, label)
 
         edge_ids = factor.get("edges")
         if (
@@ -311,11 +317,19 @@ def format_belief(probability: float) -> str:
     return f"{percent}%"
 
 
+def format_prior(probability: float) -> str:
+    """Whole percent for a claim's prior, adding the authored value when clamped at <1% or >99%."""
+    label = format_belief(probability)
+    if label in ("<1%", ">99%"):
+        return f"{label} ({probability})"
+    return label
+
+
 def format_factor(factor: float) -> str:
     """Format an odds multiplier or divisor (> 1) cleanly for readers."""
     if factor >= 1e6:
         return f"{factor:.3g}"
-    if factor >= 1000:
+    if factor >= 999.5:
         return f"{round(factor)}"
     formatted = f"{factor:.3g}"
     if formatted == "1" and factor > 1:
@@ -324,11 +338,6 @@ def format_factor(factor: float) -> str:
         if formatted == "1":
             return "1+"
     return formatted
-
-
-def format_number(value: float) -> str:
-    """Compact authored number for the index file."""
-    return f"{float(value):g}"
 
 
 def node_belief_label(node: dict[str, Any], effective_truth_cost: float) -> str:
@@ -373,16 +382,11 @@ def strongest_challenges(state: dict[str, Any]) -> dict[str, Challenge]:
         if relation == RULED_OUT_EDGE_TYPE:
             ruled_out_by.setdefault(target, []).append(source)
         elif relation == "contradicts" and edge_id(edge) not in grouped_edge_ids and all_observed((source,)):
-            raw_ratio = edge.get("likelihood_ratio", DEFAULT_EVIDENCE_RATIO["contradicts"])
-            if isinstance(raw_ratio, bool) or not isinstance(raw_ratio, (int, float)):
-                continue
-            ratio = float(raw_ratio)
-            if not math.isfinite(ratio) or not 0 < ratio < 1:
-                continue
-            if ratio <= STRONG_CONTRADICTION_RATIO + 1e-12:
+            ratio = likelihood_ratio_from_edge(edge)
+            if ratio <= STRONG_CONTRADICTION_RATIO:
                 strong_contradictions.setdefault(target, []).append((ratio, (source,)))
     for group in groups:
-        if group.relation == "contradicts" and all_observed(group.sources) and group.weight <= STRONG_CONTRADICTION_RATIO + 1e-12:
+        if group.relation == "contradicts" and all_observed(group.sources) and group.weight <= STRONG_CONTRADICTION_RATIO:
             strong_contradictions.setdefault(group.target, []).append((group.weight, group.sources))
 
     challenges: dict[str, Challenge] = {}
@@ -628,7 +632,7 @@ def evidence_grounded_node_ids(inputs: TruthInputs) -> set[str]:
             for update in inputs.evidence_updates.get(node_id, [])
             if update.log_likelihood_ratio < 0 or all(source in grounded for source in update.source_ids)
         )
-        return net_log_likelihood_ratio > 0
+        return net_log_likelihood_ratio > NET_EVIDENCE_TOLERANCE
 
     changed = True
     while changed:
@@ -664,15 +668,12 @@ def node_effective_truth_costs(state: dict[str, Any]) -> dict[str, float]:
         if update.log_likelihood_ratio > 0 and not all(source in evidence_grounded for source in update.source_ids):
             return 0.0
         # Group sources are treated as jointly true with independent beliefs.
-        # Compute log((1 - b) + b * r) = log(-expm1(-c) + exp(log_r - c)) in log space
+        # Compute log((1 - b) + b * r) = log(exp(log_r - c) - expm1(-c)) directly
         # so extreme ratios and c == 0 never overflow expm1 or hit log1p(-1).
         source_cost = sum(effective_cost(source) for source in claim_sources)
         if source_cost <= 0.0:
             return update.log_likelihood_ratio
-        log_false = math.log(-math.expm1(-source_cost))
-        log_true_r = update.log_likelihood_ratio - source_cost
-        high = max(log_false, log_true_r)
-        return high + math.log1p(math.exp(-abs(log_false - log_true_r)))
+        return math.log(math.exp(update.log_likelihood_ratio - source_cost) - math.expm1(-source_cost))
 
     def effective_cost(node_id: str) -> float:
         if node_id in memo:
