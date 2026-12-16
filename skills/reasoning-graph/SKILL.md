@@ -48,7 +48,7 @@ Record patch:
 {
   "nodes": [
     {"id": "O1", "type": "observation", "text": "Pump P2 restarted twice before the outage", "source": "maintenance.log line 40", "quote": "P2 restarted 02:10, 02:14 (cause unknown)"},
-    {"id": "H1", "type": "hypothesis", "text": "P2 restarts caused the outage", "score": 2, "note": "P2 restarts weekly without an outage."},
+    {"id": "H1", "type": "hypothesis", "text": "P2 restarts caused the outage", "prior": 0.25, "note": "P2 restarts weekly without an outage."},
     {"id": "T1", "type": "test", "text": "Compare the outage start with the restart times"}
   ],
   "edges": [
@@ -61,7 +61,7 @@ Record patch:
 One patch carries every kind of change:
 
 - **Add:** `nodes`, `edges`, `factors`, `exclusive_sets` (a group or set whose `id` exists replaces it).
-- **Change:** `update_nodes` and `update_edges`, each item `{"id": "H1", "set": {"score": 4}, "unset": ["note"]}`. A node's `id`/`type` and an edge's `from`/`to` are fixed; remove and re-add instead.
+- **Change:** `update_nodes` and `update_edges`, each item `{"id": "H1", "set": {"prior": 0.7}, "unset": ["note"]}`. A node's `id`/`type` and an edge's `from`/`to` are fixed; remove and re-add instead.
 - **Remove:** `remove_nodes` (takes the node's edges with it), `remove_edges`, `remove_factors`, `remove_exclusive_sets`.
 - **Claim:** `answer` names the answer; `""` withdraws it.
 
@@ -75,7 +75,7 @@ Make every change through a patch. For what a patch cannot reach (`goal_policy`,
 - **Checks you cannot run are marked, not answered.** Add a `test` node for each check that would settle a claim, even one nobody can run here (a lab exam, an interview, forensics on a case file). Set `not_run` on it to the reason; it then needs no result, cannot have one, and shows as "not run" in the view. Never write a result for a check that did not happen.
 - **Tests get results.** A run test records what came back as an `observation` linked `test --yields--> observation`. A failed or inconclusive probe is still a result, and so is "not run: made moot by O7". Link the result to the claim it tested, and to any conclusion drawn from it (a separate `hypothesis`), by what it means: choosing the edge, below. Shapes: `docs/schema/tests.md`.
 - **Alternatives are your call.** Add rival answers or rival hypotheses when the choice between them matters to you or the task asks for alternatives; no check counts them. A candidate answer is a hypothesis with an `answers` edge to the goal it would settle, and its text states the whole claim: answering "who killed Bryan?", each rival answer is one hypothesis such as "Thornton killed Bryan". A hypothesis the answer depends on, such as how it was done, a motive, or that a rival is excluded, answers no goal, or only a sub-goal it settles. When at most one of a set of rivals can be true, list them in an exclusive set (below).
-- **Notes are your memory.** Any node or edge may carry a `note`: caveats, what is left to check, why an inference holds, anything you want to find again when you reread the state. Write one on an edge when its score departs from the default or the link is not obvious from the two texts. What concerns no node goes in a file of your own.
+- **Notes are your memory.** Any node or edge may carry a `note`: caveats, what is left to check, why an inference holds, anything you want to find again when you reread the state. Write one on an edge when its `likelihood_ratio` departs from the default or the link is not obvious from the two texts. What concerns no node goes in a file of your own.
 - **One node per claim for its whole life.** Update it with `update_nodes` as evidence arrives instead of adding a second node for the proved form, and add an `answers` edge when it turns out to settle a goal. Evidence that a candidate is the answer goes on the candidate; evidence about a step it needs, a motive, or how it was done goes on the hypothesis that states that step. When two nodes state one claim, merge them: give the node you keep the other's edges (where a source has an edge into both, keep the one into the node you keep) and its place in any group or exclusive set, put its reasons in the kept node's `note`, and remove the other, all in one patch.
 
 ## Subagents
@@ -88,7 +88,7 @@ Delegation is optional: bounded probes (source research, file inspection, test r
 
 - every accepted goal has a candidate answering it (or is listed in `goal_policy.optional_goals`)
 - `answer` names exactly one candidate per goal, by its id. A goal's only candidate is not the answer until you name it
-- the answer candidate is evidence-grounded: all of its premises are grounded, or its evidence favors it on balance, counting `supports` only from grounded sources and `contradicts` from any source; observations are the base, and a score never grounds a claim
+- the answer candidate is evidence-grounded: all of its premises are grounded, or its evidence favors it on balance, counting `supports` only from grounded sources and `contradicts` from any source; observations are the base, and a prior never grounds a claim
 - every `test` node has a result observation or a `not_run` reason
 
 No belief level and no ranking is checked: the answer is the candidate you name, not the one that scores highest.
@@ -100,7 +100,7 @@ No belief level and no ranking is checked: the answer is the candidate you name,
 
 ## Review before claiming
 
-The scores and edges are yours, and so are their mistakes: an observation every rival explains scored as support, clues sharing one cause left ungrouped, corroboration recorded as a deduction, one claim recorded as two nodes. `audit` checks none of that, and you do not read the computed beliefs. When a subagent is available and the answer matters, hand the state to a read-only reviewer with the brief in `docs/review.md` before claiming. It reads the rendered beliefs and reports facts about the evidence, never a number or which way to move one. Apply what you accept in one patch, then claim. One round per answer: the review is a second reading, not a gate to pass.
+The priors, likelihood ratios, and edges are yours, and so are their mistakes: an observation every rival explains linked as support, clues sharing one cause left ungrouped, corroboration recorded as a deduction, one claim recorded as two nodes. `audit` checks none of that, and you do not read the computed beliefs. When a subagent is available and the answer matters, hand the state to a read-only reviewer with the brief in `docs/review.md` before claiming. It reads the rendered beliefs and reports facts about the evidence, never a number or which way to move one. Apply what you accept in one patch, then claim. One round per answer: the review is a second reading, not a gate to pass.
 
 ## When the answer is rejected
 
@@ -111,21 +111,22 @@ Keep working in the same state; nothing locks it. Put the rejection in one patch
 - a `test` node for each check the guidance asks for, so it shows under `Open` in the index
 - `"answer": ""`, unless the answer stands and only its explanation was rejected
 
-## Scores
+## Probabilities and likelihood ratios
 
-`score` is the only number you write, from 1 to 5, on claims and on `supports`/`contradicts` edges. Leave it out unless the default is wrong:
+Write direct probabilities on claims (`prior`) and Bayesian likelihood ratios on evidence edges (`likelihood_ratio`), only where the default is wrong:
 
-| score | claim | evidence edge (likelihood ratio) |
-| --- | --- | --- |
-| 1 | very unlikely | ×1.2 |
-| 3 | open | ×2 |
-| 5 | well established | ×5, the ceiling: stronger evidence still counts ×5; never proof |
+| object | field | domain | default |
+| --- | --- | --- | --- |
+| `observation` | `prior` | `(0, 1)` | `0.95` |
+| `hypothesis` (without premises) | `prior` | `(0, 1)` | `0.5` |
+| `supports` edge | `likelihood_ratio` | `> 1` | `2` (`×2`) |
+| `contradicts` edge | `likelihood_ratio` | `(0, 1)` | `0.5` (`÷2`) |
 
-Defaults: observation 5, hypothesis 3, evidence edge 3. A claim with premises carries no score (choosing the edge, below), and neither do goals, constraints, and tests.
+A claim with premises carries no `prior` (choosing the edge, below), and neither do goals, constraints, and tests.
 
-An evidence edge is a likelihood ratio: how much more expected the observation is if the target is true than if it is false. It measures diagnosticity, not relevance. An observation that every rival explains about as well as the target is about as expected either way: a likelihood ratio near 1, so draw no edge. One that fits the target and some rivals but not the rest is still evidence for each claim it fits; the more rivals it also fits, the closer its ratio is to 1. An unscored edge still counts as score 3, ×2. A `contradicts` edge takes the reciprocal.
+An evidence edge's `likelihood_ratio` is `P(E|H) / P(E|¬H)`: how much more expected the observation is if the target is true than if it is false. It measures diagnosticity, not relevance. An observation that every rival explains about as well as the target has a ratio near `1`, so draw no edge. One that fits the target and some rivals but not the rest is still evidence for each claim it fits; the more rivals it also fits, the closer its ratio is to `1`. An unweighted edge still counts at the default (`2` for `supports`, `0.5` for `contradicts`).
 
-Score what you judge and move on. The CLI turns scores into a belief per claim only when it renders the graph, so a reader can see why one candidate outranks another and catch a weight that looks wrong. The state holds no belief, and the commands of the workflow (`record`, `refresh`, `audit`) print none. Evidence cycles between claims are invalid. Details: `docs/cost-model.md`.
+Estimate what you judge and move on. The CLI turns priors and likelihood ratios into a belief per claim only when it renders the graph, so a reader can see why one candidate outranks another and catch a weight that looks wrong. The state holds no belief, and the commands of the workflow (`record`, `refresh`, `audit`) print none. Evidence cycles between claims are invalid. Details: `docs/cost-model.md`.
 
 ## Schema quick reference
 
@@ -134,33 +135,33 @@ Machine-readable contracts: `reasoning-graph schema state` and `reasoning-graph 
 Node types:
 
 - `goal` — target to prove, solve, decide, or explain
-- `observation` — what was seen, given, verified, or source-backed, recorded as observed rather than interpreted; lower its score only when the reading itself is doubtful; put that doubt into its evidence edges' scores too, since an observation's score weighs only on the claims it is a premise of
+- `observation` — what was seen, given, verified, or source-backed, recorded as observed rather than interpreted; lower its `prior` only when the reading itself is doubtful; put that doubt into its evidence edges' `likelihood_ratio` too, since an observation's prior weighs only on the claims it is a premise of
 - `constraint` — boundary valid answers must satisfy; connect with `requires`
 - `hypothesis` — claim not yet established: an interpretation, an intermediate step toward the goal, a candidate answer (it has an `answers` edge), or a blocker backed by observations. Open until it has premises or is ruled out
-- `test` — action/check/procedure; carries no score until its result `observation` is recorded
+- `test` — action/check/procedure; carries no `prior` until its result `observation` is recorded
 
 Edge types (any edge may carry a `note`):
 
 - `requires` — hard dependency; prefer `goal -> constraint`, or a candidate's `hypothesis -> constraint`
-- `supports` — evidence for the target, at its `score` or the default; each edge multiplies the target's odds
-- `contradicts` — evidence against the target, at its `score` or the default; does not disqualify the target by itself
+- `supports` — evidence for the target, at its `likelihood_ratio` (`> 1`) or the default `2`; each edge multiplies the target's odds
+- `contradicts` — evidence against the target, at its `likelihood_ratio` (`(0, 1)`) or the default `0.5`; does not disqualify the target by itself
 - `prompts` — non-evidential provenance from a claim to a test or follow-up
-- `premise_of` — the source is a premise the target stands or falls with (choosing the edge, below): the target takes its belief from all its premises jointly and carries no score; `supports` edges into it apply on top. Must run from an observation or hypothesis into a `hypothesis`
+- `premise_of` — the source is a premise the target stands or falls with (choosing the edge, below): the target takes its belief from all its premises jointly and carries no `prior`; `supports` edges into it apply on top. Must run from an observation or hypothesis into a `hypothesis`
 - `yields` — from a test that ran to the observation of its result. Must be `test -> observation`; carries no belief; a `not_run` test has none
 - `answers` — if the source holds, the goal is settled; this makes the source a candidate answer. Must be `hypothesis -> goal`, the only edge from a hypothesis to a goal, and carries a required `answer_kind` (goals and candidates, below): `{"from": "H2", "to": "G1", "type": "answers", "answer_kind": "exact_answer"}`
-- `rules_out` — an observation that settles a claim as false: a user's rejection, a failed check the claim cannot survive. Must be `observation -> hypothesis`, takes no score, and caps the claim's belief below 1% whatever supports it, along with every claim resting on it as a premise. `audit` fails an answer that names a ruled-out claim. Undo it by changing the edge to `contradicts`
+- `rules_out` — an observation that settles a claim as false: a user's rejection, a failed check the claim cannot survive. Must be `observation -> hypothesis`, takes no `likelihood_ratio`, and caps the claim's belief below 1% whatever supports it, along with every claim resting on it as a premise. `audit` fails an answer that names a ruled-out claim. Undo it by changing the edge to `contradicts`
 
 Choosing the edge: the type decides which way belief moves. Ask whether the target stands or falls with its sources: certain if they all hold, and left without a basis if any one of them fails.
 
-- Stands and falls with them: each is a premise, linked `premise_of`. The target's belief starts from theirs jointly, so each added premise can only lower it, and it carries no score: unset any score it had in the patch that adds its premises. A claim that combines others stands or falls with them, and so does a claim a test result proves, even when clues also support it: they stay evidence on top.
-- Falls with them, but they would not make it certain: keep them as premises and add what is missing as a premise of its own, a hypothesis; for an elimination, that the listed rivals are all there are. That hypothesis rests on its score alone until evidence supports it; until then the target is not grounded through its premises, and `audit` fails an answer resting on it.
-- Survives losing one of them, because another source still settles it or it never needed that one (a second proof, one of several alternatives, a corroborating clue): that one is evidence, `supports` or `contradicts` scored by its likelihood ratio, so each one adds. As premises they would multiply, and every extra one would lower the target. An observation that would make the target certainly false takes `rules_out`.
+- Stands and falls with them: each is a premise, linked `premise_of`. The target's belief starts from theirs jointly, so each added premise can only lower it, and it carries no `prior`: unset any `prior` it had in the patch that adds its premises. A claim that combines others stands or falls with them, and so does a claim a test result proves, even when clues also support it: they stay evidence on top.
+- Falls with them, but they would not make it certain: keep them as premises and add what is missing as a premise of its own, a hypothesis; for an elimination, that the listed rivals are all there are. That hypothesis rests on its prior alone until evidence supports it; until then the target is not grounded through its premises, and `audit` fails an answer resting on it.
+- Survives losing one of them, because another source still settles it or it never needed that one (a second proof, one of several alternatives, a corroborating clue): that one is evidence, `supports` or `contradicts` weighted by its `likelihood_ratio`, so each one adds. As premises they would multiply, and every extra one would lower the target. An observation that would make the target certainly false takes `rules_out`.
 
 Put evidence about one part of a combined claim on that part. Belief flows only from sources to targets, so evidence on the combined claim never reaches its parts and lifts the claim above them.
 
-Correlation groups (`docs/schema/factors.md`): edges into one target that share a source, observation, latent cause, or logical overlap count once. List them in one `factors` item with a combined score, `{"id": "F1", "edges": ["O1-H1", "O2-H1"], "score": 4}`; the grouped edges carry no score of their own.
+Correlation groups (`docs/schema/factors.md`): edges into one target that share a source, observation, latent cause, or logical overlap count once. List them in one `factors` item with one combined weight: `{"id": "F1", "edges": ["O1-H1", "O2-H1"], "likelihood_ratio": 3}` for `supports`/`contradicts`, or `{"id": "F2", "edges": ["O1-H1", "O2-H1"], "joint_probability": 0.85}` for `premise_of`; grouped edges carry no `likelihood_ratio` of their own.
 
-Exclusive sets: claims of which at most one can be true, such as rival answers or rival explanations of one event, `{"id": "X1", "members": ["H1", "H2", "H3"]}` in `exclusive_sets`. Members are hypotheses; the set need not list every possibility. A set changes no belief; it tells the reader of the page when two members are both likely, which means a score or edge among them is wrong, or the evidence has not separated them yet.
+Exclusive sets: claims of which at most one can be true, such as rival answers or rival explanations of one event, `{"id": "X1", "members": ["H1", "H2", "H3"]}` in `exclusive_sets`. Members are hypotheses; the set need not list every possibility. A set changes no belief; it tells the reader of the page when two members are both likely, which means a weight or edge among them is wrong, or the evidence has not separated them yet.
 
 Goals and candidates (`docs/schema/goals.md`):
 
@@ -179,7 +180,7 @@ Default final response: the answer, a concise proof path citing sources, open hy
 - `docs/schema/tests.md` — test lifecycle and result observation pattern
 - `docs/schema/goals.md` — candidate, answer-kind, multiple-goal, and lemma rules
 - `docs/schema/factors.md` — correlation groups
-- `docs/cost-model.md` — score tables, defaults, and the belief math behind the rendered view
+- `docs/cost-model.md` — defaults, domains, and the belief math behind the rendered view
 - `docs/review.md` — brief for the optional pre-claim reviewer
 - `docs/driver.md` — CLI commands, state JSON, the index file, and audit
 - `docs/rendering.md` — graph/HTML rendering options

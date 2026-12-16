@@ -25,7 +25,7 @@ Example compact shape:
 Answer: ...
 
 Proof path:
-E1 -> C1 -> A2 (score 4) -> D4 -> candidate S1
+E1 -> C1 -> A2 (prior 0.7) -> D4 -> candidate S1
 
 Why this wins:
 - satisfies C1/C2
@@ -132,13 +132,13 @@ Candidates are ranked only under Rivals in the case. The belief of each claim is
 
 ### Belief display
 
-Claim nodes show `belief <value>` in both Mermaid and offline SVG, including nodes that inherit all their belief. This is the effective result used for candidate ranking, not the authored `score`. Goals, constraints, and tests have no belief label.
+Claim nodes show `belief <value>` in both Mermaid and offline SVG, including nodes that inherit all their belief. This is the effective result used for candidate ranking, not the authored `prior`. Goals, constraints, and tests have no belief label.
 
-A claim with a score 5 `contradicts` edge or group against it gets one more label line naming the sources, `÷5 by O6`, and a ruled-out claim reads `ruled out by O7`. A top-score contradiction can sit beside a high belief when enough support outweighs it, so the mark keeps the conflict visible apart from the number. Node details show the same text as **Strongest against**.
+A claim with an observation `contradicts` edge or group at `likelihood_ratio <= 0.2` (`÷5` or stronger) gets one more label line naming the strongest contradicting sources, e.g. `÷5 by O6` or `÷10 by O6`, and a ruled-out claim reads `ruled out by O7`. A strong contradiction can sit beside a high belief when enough support outweighs it, so the mark keeps the conflict visible apart from the number. Node details show the same text as **Strongest against**.
 
-Node details separate **Effective belief** from **Prior**, the probability a claim's score sets before evidence, or its type's default when it has no score. A claim deduced from premises takes no score and has no prior. For example, a hypothesis at score 4 shows `belief 70%` and `Prior: 70%`; a candidate deduced from it shows `belief 70%` and no prior.
+Node details separate **Effective belief** from **Prior**, the probability a claim's `prior` sets before evidence, or its type's default when it has none (`0.95` for observations, `0.5` for hypotheses). A claim deduced from premises takes no prior. For example, a hypothesis at `prior: 0.7` shows `belief 70%` and `Prior: 70%`; a candidate deduced from it shows `belief 70%` and no prior.
 
-The page shows an edge's score as the number it stands for, not as `score N`. Evidence shows how much it multiplies the odds, `×2` for the default support and `÷5` for a score 5 contradiction. A `rules_out` edge has no weight; its target reads `<1%`. A premise group shows its joint probability, `joint 70%`. The case lines and the group nodes in the graph use these weights; an ungrouped `premise_of` edge has none. Every belief on the page is a whole percent, so claims compare at a glance; the ends read `>99%` and `<1%`, since no belief is certain. Rendering never writes these computed values into the state.
+The page shows an edge's weight directly as the odds multiplier it applies: `×2` for a default support, `÷5` for a contradiction at `likelihood_ratio: 0.2`, `÷10` at `0.1`. A `rules_out` edge has no weight; its target reads `<1%`. A premise group shows its joint probability, e.g. `joint 85%`. The case lines and the group nodes in the graph use these weights; an ungrouped `premise_of` edge has none. Every belief on the page is a whole percent, so claims compare at a glance; the ends read `>99%` and `<1%`, since no belief is certain. Rendering never writes these computed values into the state.
 
 When the answer names a candidate that another candidate of the same goal outranks, the report says so under the answer: `Answer H4 is not the top-ranked candidate for G1: H2 ranks higher`. Only the reader is told; `audit` accepts any grounded candidate as the answer.
 

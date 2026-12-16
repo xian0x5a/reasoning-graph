@@ -14,15 +14,8 @@ uv --project packages/reasoning-graph run --group dev pytest packages/reasoning-
 uv --project packages/reasoning-graph run reasoning-graph audit packages/reasoning-graph/tests/fixtures/valid/reasoning-graph-strict-good.json
 ```
 
-## Score fixtures
+## Prior and likelihood-ratio fixtures
 
-Claims and evidence edges take one optional `score` from 1 to 5. Belief is
-computed from the graph when it is rendered and is never stored. Goal,
-constraint, and test nodes carry no score. The removed `prior`, `confidence`,
-`probability`, `posterior`, `likelihood`, `likelihood_ratio`, and `belief`
-fields appear only in rejection tests.
+Claims take an optional `prior` in `(0, 1)` (default `0.95` for observations, `0.5` for hypotheses) and evidence edges take an optional Bayesian `likelihood_ratio` (`> 1` for `supports`, default `2`; in `(0, 1)` for `contradicts`, default `0.5`). Correlation groups take `joint_probability` for `premise_of` and `likelihood_ratio` for `supports`/`contradicts`. Belief is computed from the graph when it is rendered and is never stored. Goal, constraint, and test nodes carry no prior, and deduced claims (`premise_of` targets) carry no prior. The removed `score`, `confidence`, `probability`, `posterior`, `likelihood`, and `belief` fields appear only in rejection tests.
 
-A claim without a score takes its type default unless claim premises give it a
-belief; fixtures write a score only where the default is wrong. Tests cover the
-defaults, the two score tables, recalculation without writeback, and atomic
-rejection of invalid inputs.
+A claim without a prior takes its type default unless premises give it a belief; fixtures write weights only where the default is wrong. Tests cover the defaults, domain validation, recalculation without writeback, and atomic rejection of invalid inputs.

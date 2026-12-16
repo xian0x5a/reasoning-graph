@@ -30,13 +30,13 @@ After a context reset, the agent rereads `state.index.md`: one line per node and
 
 **2. Answer check.** The agent names its answer, then runs `audit`. The claim passes only when:
 
-- the answer is a recorded candidate, grounded in observations rather than in scores
+- the answer is a recorded candidate, grounded in observations rather than in priors
 - every quote appears verbatim in the file its `source` names
 - every test has a result, or a reason it was not run
 
 If the user rejects the answer, the agent records the rejection as evidence and keeps working in the same graph.
 
-**3. Progress view.** Every `record` refreshes `state.html`, so a human can follow along live. The agent scores claims and evidence on a 1–5 scale only where the default is wrong; the page turns those scores into a belief per claim, so a reader can see why one candidate outranks another and catch a weight that looks off. Belief is computed for the reader only: the state stores none and `audit` ignores it.
+**3. Progress view.** Every `record` refreshes `state.html`, so a human can follow along live. The agent writes direct probabilities (`prior`) on claims and Bayesian `likelihood_ratio` on evidence edges only where the default is wrong; the page turns them into a belief per claim, so a reader can see why one candidate outranks another and catch a weight that looks off. Belief is computed for the reader only: the state stores none and `audit` ignores it.
 
 The page also draws the full graph. Focusing a candidate highlights the evidence it rests on:
 

@@ -20,7 +20,7 @@ A first replacement question, "if every source were certain, would the target be
   - stands and falls with them: `leads_to`;
   - falls with them but they would not make it certain: `leads_to`, plus what is missing as a premise of its own, a hypothesis (for an elimination, that the listed rivals are all there are);
   - survives losing one: that one is evidence, scored by its likelihood ratio.
-- A claim with a `leads_to` premise from an observation or claim, or a `leads_to` group, carries no score. `record`, `refresh` and `audit` reject one, naming the claims and the ways out: unset it, add the missing premise, or link a source the target survives losing by `supports`. The error prints no belief, so ADR 0010 holds.
+- A claim with a `leads_to` premise from an observation or claim, or a `leads_to` group, carries no score. `record`, `refresh` and `audit` reject one, naming the claims and the ways out: unset it, add the missing premise, or link a source the target survives losing by `supports`. The error prints no belief, so ADR 0010 holds. ([ADR 0020](0020-direct-priors-and-likelihood-ratios.md) replaces `score` with `prior` on claims and `joint_probability` on `premise_of` groups; the deduced-claim rule holds unchanged for `prior`.)
 - A `leads_to` group keeps its score: it is the joint probability of its premises, not a score on the claim.
 
 ## Consequences

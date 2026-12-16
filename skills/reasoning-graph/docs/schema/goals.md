@@ -87,17 +87,17 @@ A goal is **answered** when a hypothesis has an `answers` edge to it and every g
 
 ### Lemma-shaped steps
 
-A lemma is one `hypothesis` node for its whole life. Once evidence-grounded it can `supports`/`contradicts` other claims, weighted by its belief (`docs/cost-model.md`); while it rests on its score alone, its support has no effect. While open it takes the default score 3, or one you set:
+A lemma is one `hypothesis` node for its whole life. Once evidence-grounded it can `supports`/`contradicts` other claims, weighted by its belief (`docs/cost-model.md`); while it rests on its prior alone, its support has no effect. While open it takes the default prior `0.5`, or one you set:
 
 ```json
 {
   "nodes": [
-    {"id": "H3", "type": "hypothesis", "text": "Every row sum is divisible by 3", "score": 2}
+    {"id": "H3", "type": "hypothesis", "text": "Every row sum is divisible by 3", "prior": 0.3}
   ]
 }
 ```
 
-Once proved, a later `record` adds its premises to the same node and unsets any score you wrote while it was open; belief then comes from the premises alone (choosing the edge, `../../SKILL.md`):
+Once proved, a later `record` adds its premises to the same node and unsets any `prior` you wrote while it was open; belief then comes from the premises alone (choosing the edge, `../../SKILL.md`):
 
 ```json
 {
@@ -107,7 +107,7 @@ Once proved, a later `record` adds its premises to the same node and unsets any 
   "edges": [
     {"from": "O4", "to": "H3", "type": "premise_of", "note": "If every appended term is a multiple of 3, each row sum is too."}
   ],
-  "update_nodes": [{"id": "H3", "unset": ["score"]}]
+  "update_nodes": [{"id": "H3", "unset": ["prior"]}]
 }
 ```
 

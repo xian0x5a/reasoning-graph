@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0020-direct-priors-and-likelihood-ratios.md
 supersedes:
   - 0003-belief-sources.md
   - 0004-local-input-computed-belief-override.md

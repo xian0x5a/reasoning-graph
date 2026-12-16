@@ -1,6 +1,6 @@
 # Pre-claim review
 
-A second reader for the graph before an answer is claimed. The writer scores without seeing belief (`cost-model.md`); the reviewer sees belief and never edits. Belief only tells the reviewer where to look. Every finding is a fact about the evidence, so nothing the writer reads back is a number to aim at.
+A second reader for the graph before an answer is claimed. The writer sets priors and likelihood ratios without seeing belief (`cost-model.md`); the reviewer sees belief and never edits. Belief only tells the reviewer where to look. Every finding is a fact about the evidence, so nothing the writer reads back is a number to aim at.
 
 ## Running it
 
@@ -43,7 +43,7 @@ it implies (remove an edge, group edges, change an edge type, merge two nodes,
 rule a claim out, add an exclusive set, add a test).
 Example: "O1 -> H1: every rival (H2, H3, H4) predicts a multi-chain drain as well as H1
 does, so O1 is as expected if H1 is false; remove the edge."
-Write every finding as a fact about the evidence. Leave out beliefs, ranks, scores, and
+Write every finding as a fact about the evidence. Leave out beliefs, ranks, priors, likelihood ratios, and
 how strong an edge should be: the author must not learn the numbers.
 If nothing qualifies, say "no findings".
 ```
