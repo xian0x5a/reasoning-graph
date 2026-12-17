@@ -20,7 +20,7 @@ The graph does three jobs:
 
 The graph does not choose your next step. Work the problem however you judge best; the graph keeps the record.
 
-Requirements: the helper CLI, installed separately (if `reasoning-graph --help` is unavailable, see `docs/install.md`).
+Requirements: `uv`. The helper CLI ships inside this skill: run it as `uv run "$REASONING_GRAPH_SKILL/scripts/run.py" <command>`, with `REASONING_GRAPH_SKILL` set to the absolute directory containing this `SKILL.md`, not the working directory. `run.py <command>` below is short for that invocation. Setup and troubleshooting: `docs/install.md`.
 
 ## Workflow
 
@@ -29,13 +29,13 @@ Requirements: the helper CLI, installed separately (if `reasoning-graph --help` 
 3. **Claim the answer** with `"answer"` in a patch, run `audit`, and fix what it reports. Then give the answer.
 
 ```bash
-reasoning-graph init --goal "<goal>" -o state.json
+uv run "$REASONING_GRAPH_SKILL/scripts/run.py" init --goal "<goal>" -o state.json
 # once per checkpoint; refreshes state.html and state.index.md
-reasoning-graph record state.json --patch - <<'JSON'
+uv run "$REASONING_GRAPH_SKILL/scripts/run.py" record state.json --patch - <<'JSON'
 {"nodes": [...], "edges": [...]}
 JSON
 # the last patch names the answer; audit writes nothing
-reasoning-graph record state.json --patch - <<'JSON' && reasoning-graph audit state.json
+uv run "$REASONING_GRAPH_SKILL/scripts/run.py" record state.json --patch - <<'JSON' && uv run "$REASONING_GRAPH_SKILL/scripts/run.py" audit state.json
 {"nodes": [...], "edges": [...], "answer": "H2"}
 JSON
 ```
@@ -67,7 +67,7 @@ One patch carries every kind of change:
 
 An edge has no id of its own. Name it by its ends, as `O1-H1`, in `update_edges`, `remove_edges`, and groups. One edge per ordered pair, and no hyphen in a node id.
 
-Make every change through a patch. For what a patch cannot reach (`goal_policy`, a bulk rewrite), edit `state.json` by hand, then run `reasoning-graph refresh state.json`: it checks the edit as it would a patch and rewrites the views.
+Make every change through a patch. For what a patch cannot reach (`goal_policy`, a bulk rewrite), edit `state.json` by hand, then run `run.py refresh state.json`: it checks the edit as it would a patch and rewrites the views.
 
 ## Recording
 
@@ -130,7 +130,7 @@ Estimate what you judge and move on. The CLI turns priors and likelihood ratios 
 
 ## Schema quick reference
 
-Machine-readable contracts: `reasoning-graph schema state` and `reasoning-graph schema patch`.
+Machine-readable contracts: `run.py schema state` and `run.py schema patch`.
 
 Node types:
 

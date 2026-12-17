@@ -12,7 +12,7 @@ Use it for tasks where a linear chain of thought drifts: puzzles, root-cause ana
 npx skills add xian0x5a/reasoning-graph
 ```
 
-Requires [uv](https://docs.astral.sh/uv/) on `PATH`.
+Requires [uv](https://docs.astral.sh/uv/) 0.9 or newer on `PATH`. The CLI ships inside the skill, so there is nothing else to install.
 
 ## How it works
 
@@ -44,13 +44,13 @@ The page also draws the full graph. Focusing a candidate highlights the evidence
 
 ## Usage
 
-The agent drives the CLI. A typical run:
+The agent drives the CLI through the skill's runner, `uv run <skill-dir>/scripts/run.py` (shortened to `run.py` below). A typical run:
 
 ```bash
-reasoning-graph init --goal "Diagnose outage" -o state.json
+run.py init --goal "Diagnose outage" -o state.json
 
 # once per checkpoint: applies the patch, refreshes state.html and state.index.md
-reasoning-graph record state.json --patch - <<'JSON'
+run.py record state.json --patch - <<'JSON'
 {
   "nodes": [
     {"id": "O1", "type": "observation", "text": "Pump P2 restarted twice before the outage",
@@ -62,18 +62,18 @@ reasoning-graph record state.json --patch - <<'JSON'
 JSON
 
 # read-only check of the graph, the quotes, and the claimed answer
-reasoning-graph audit state.json
+run.py audit state.json
 ```
 
-The full contract lives in [`skills/reasoning-graph/SKILL.md`](skills/reasoning-graph/SKILL.md). JSON Schemas ship with the CLI: `reasoning-graph schema state`, `reasoning-graph schema patch`.
+The full contract lives in [`skills/reasoning-graph/SKILL.md`](skills/reasoning-graph/SKILL.md). JSON Schemas ship with the CLI: `run.py schema state`, `run.py schema patch`.
 
 ## Development
 
-Skill instructions live in `skills/reasoning-graph/`; the Python package, CLI, and tests in `packages/reasoning-graph/`. From the repo root:
+Skill instructions live in `skills/reasoning-graph/`, with the Python package and CLI in `skills/reasoning-graph/cli/` so they ship together. Tests and the dev environment live at the repo root. From the repo root:
 
 ```bash
-uv --project packages/reasoning-graph run reasoning-graph audit packages/reasoning-graph/tests/fixtures/valid/reasoning-graph-strict-good.json
-uv --project packages/reasoning-graph run --group dev pytest packages/reasoning-graph/tests/cli packages/reasoning-graph/tests/integration -q
+uv run reasoning-graph audit tests/fixtures/valid/reasoning-graph-strict-good.json
+uv run --group dev pytest -q
 ```
 
 To rebuild the README screenshots after a page change, run `uv run scripts/readme-images/render.py` (needs Google Chrome).

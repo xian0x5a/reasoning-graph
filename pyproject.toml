@@ -1,0 +1,21 @@
+# Dev-only project: holds the test toolchain, lockfile, and `.venv` at the repo root
+# so none of them ship inside the installed skill.
+[project]
+name = "reasoning-graph-dev"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["reasoning-graph"]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+reasoning-graph = { path = "skills/reasoning-graph/cli", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests/cli", "tests/integration"]

@@ -12,7 +12,7 @@ A second reader for the graph before an answer is claimed. The writer sets prior
 
 ```txt
 You review a reasoning graph before its author claims an answer. Read only; edit nothing.
-Run `reasoning-graph mermaid <state.json>`: each claim's label shows its computed
+Run `run.py mermaid <state.json>`: each claim's label shows its computed
 belief. Also read <state.index.md> (every node and edge) and <state.json> (quotes, notes).
 
 Use belief to find where to look, then judge each spot from the evidence itself:
