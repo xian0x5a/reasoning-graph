@@ -184,4 +184,4 @@ Default final response: the answer, a concise proof path citing sources, open hy
 - `docs/review.md` — brief for the optional pre-claim reviewer
 - `docs/driver.md` — CLI commands, state JSON, the index file, and audit
 - `docs/rendering.md` — graph/HTML rendering options
-- `docs/install.md` — one-time helper CLI install
+- `docs/install.md` — CLI setup and troubleshooting
