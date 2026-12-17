@@ -20,9 +20,16 @@ SAMPLE_PATCH = {
 
 
 def clean_caller_env() -> dict[str, str]:
-    """Strip the outer dev `uv run` environment so the runner resolves its own."""
+    """Strip outer dev `uv run` and Python bytecode settings so the runner guards its own."""
     env = dict(os.environ)
-    for var in ("VIRTUAL_ENV", "UV_RUN_RECURSION_DEPTH", "PYTHONPATH", "PYTHONHOME"):
+    for var in (
+        "VIRTUAL_ENV",
+        "UV_RUN_RECURSION_DEPTH",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONDONTWRITEBYTECODE",
+        "PYTHONPYCACHEPREFIX",
+    ):
         env.pop(var, None)
     repo_venv = str((REPO_ROOT / ".venv").resolve())
     if "PATH" in env:
