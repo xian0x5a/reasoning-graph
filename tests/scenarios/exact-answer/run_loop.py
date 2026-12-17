@@ -46,9 +46,6 @@ PROBLEM_FILES = ["problem.md", "assets"]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BENCH = REPO_ROOT / "tests/scenarios/bench.sh"
-# The installed `reasoning-graph` is a copy from some earlier commit. The skill docs an agent
-# reads come from this working tree, so its CLI must come from here too.
-PACKAGE_BIN = REPO_ROOT / "packages/reasoning-graph/.venv/bin"
 PROBLEMS_DIR = REPO_ROOT / "test-results"
 # bench.sh prepares workspaces under this root.
 WORKSPACE_ROOT = Path(os.environ.get("RG_BENCH_WORKSPACE_ROOT", "/tmp/rg-bench"))
@@ -69,8 +66,7 @@ def run_session(workspace: Path, prompt: str, model: str, transcript: Path, resu
         command += ["--resume", resume]
     with transcript.open("w", encoding="utf-8") as output:
         subprocess.run(command, cwd=workspace, stdout=output, stderr=subprocess.PIPE, text=True,
-                       timeout=SESSION_TIMEOUT_SECONDS, check=True,
-                       env={**os.environ, "PATH": f"{PACKAGE_BIN}{os.pathsep}{os.environ['PATH']}"})
+                       timeout=SESSION_TIMEOUT_SECONDS, check=True)
     return next(event["session_id"] for event in transcript_events(transcript) if "session_id" in event)
 
 

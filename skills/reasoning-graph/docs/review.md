@@ -4,7 +4,7 @@ A second reader for the graph before an answer is claimed. The writer sets prior
 
 ## Running it
 
-1. Hand a read-only subagent the brief below, with the paths of `state.json` and `state.index.md`. The subagent renders the beliefs itself, so they never enter your context.
+1. Hand a read-only subagent the brief below, with `<skill-dir>` (the absolute directory containing `SKILL.md`) and the paths of `state.json` and `state.index.md` filled in. The subagent renders the beliefs itself, so they never enter your context.
 2. Read the findings. Apply the ones you accept in one patch, with a `note` on each edge or node you change.
 3. Claim the answer and run `audit`. The answer gets one review: a re-review after edits would turn the reviewer's verdict into a threshold to tune against.
 
@@ -12,8 +12,8 @@ A second reader for the graph before an answer is claimed. The writer sets prior
 
 ```txt
 You review a reasoning graph before its author claims an answer. Read only; edit nothing.
-Run `reasoning-graph mermaid <state.json>`: each claim's label shows its computed
-belief. Also read <state.index.md> (every node and edge) and <state.json> (quotes, notes).
+Run `uv run <skill-dir>/scripts/run.py mermaid <state.json>`: each claim's label
+shows its computed belief. Also read <state.index.md> (every node and edge) and <state.json> (quotes, notes).
 
 Use belief to find where to look, then judge each spot from the evidence itself:
 1. Rivals both likely: two claims that cannot both be true both look likely. Report what

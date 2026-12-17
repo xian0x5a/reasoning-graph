@@ -22,9 +22,12 @@ from run_loop import ARM_KEPT_FILES, transcript_events
 
 STATE_FILE = "state.json"
 HAND_EDIT_TOOLS = re.compile(r"\b(python3?|sed|jq|perl|cp|mv)\b")
-RENDER_COMMAND = re.compile(r"reasoning-graph\s+(html|mermaid)\b")
-RECORD_COMMAND = re.compile(r"reasoning-graph\s+record\b")
-CLI_COMMAND = re.compile(r"reasoning-graph\s+([a-z-]+)")
+# Agents call the CLI through the skill runner: `uv run <skill-dir>/scripts/run.py record ...`.
+# The skill-dir name pins it to this skill, since other skills ship a scripts/run.py too.
+CLI_PREFIX = r"(?:reasoning-graph|REASONING_GRAPH_SKILL)/scripts/run\.py[\"']?\s+"
+RENDER_COMMAND = re.compile(CLI_PREFIX + r"(html|mermaid)\b")
+RECORD_COMMAND = re.compile(CLI_PREFIX + r"record\b")
+CLI_COMMAND = re.compile(CLI_PREFIX + r"([a-z-]+)")
 CLI_ERROR = re.compile(r"^error: ", re.MULTILINE)
 STOPPED_STATE_ERROR = "already has a stop event"
 FILE_TOOLS = ("Read", "Write", "Edit")
@@ -56,7 +59,7 @@ def edits_state_by_hand(call: dict) -> bool:
     if call["name"] in ("Edit", "Write"):
         return text.endswith(STATE_FILE)
     # Each shell line is judged alone, so a record and a hand edit in one call are told apart.
-    return any(STATE_FILE in line and HAND_EDIT_TOOLS.search(line) and "reasoning-graph" not in line
+    return any(STATE_FILE in line and HAND_EDIT_TOOLS.search(line) and not CLI_COMMAND.search(line)
                for line in re.split(r"\n|&&|;", text))
 
 

@@ -22,9 +22,9 @@ Reading cost is the view's size in characters.
 Scripts live in `tests/scenarios/exact-answer/`. Outputs stay under the ignored `test-results/exact-answer/true-detective/<item>/reader/`, because the case texts are licensed for research only.
 
 ```sh
-uv --project packages/reasoning-graph run python tests/scenarios/exact-answer/reader_views.py <item-dir>...
+uv run python tests/scenarios/exact-answer/reader_views.py <item-dir>...
 uv run tests/scenarios/exact-answer/draft_plants.py <item-dir>...     # then check each plants.json by hand
-uv --project packages/reasoning-graph run python tests/scenarios/exact-answer/reader_views.py <item-dir>...  # writes views/planted/
+uv run python tests/scenarios/exact-answer/reader_views.py <item-dir>...  # writes views/planted/
 uv run tests/scenarios/exact-answer/run_reader.py trace <item-dir>... --repeats 3
 uv run tests/scenarios/exact-answer/run_reader.py catch <item-dir>... --repeats 3
 uv run tests/scenarios/exact-answer/score_reader.py <item-dir>... --by-item

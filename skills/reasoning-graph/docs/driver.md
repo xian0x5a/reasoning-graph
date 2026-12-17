@@ -7,18 +7,18 @@ State shape, the index file, commands, and audit checks. The workflow and the re
 `record` rewrites the input state file by default; use `-o <path>` for a separate output file or `-o -` for stdout. `audit`, `mermaid`, `html`, and `schema` write nothing to the state.
 
 ```bash
-reasoning-graph init --goal "Diagnose outage" -o state.json   # creates goal G1 and says so
-reasoning-graph record state.json --patch - <<'JSON'   # apply a patch; refreshes state.html and state.index.md
+run.py init --goal "Diagnose outage" -o state.json   # creates goal G1 and says so
+run.py record state.json --patch - <<'JSON'           # apply a patch; refreshes state.html and state.index.md
 {"nodes": [...], "edges": [...], "answer": "H2"}
 JSON
-reasoning-graph refresh state.json                 # after a hand edit: validate, recheck quotes, rewrite the views
-reasoning-graph audit state.json                   # read-only: graph, quotes, and the claimed answer
-reasoning-graph mermaid state.json                 # emit Mermaid source
-reasoning-graph html state.json -o graph.html      # render a report; record already keeps state.html current
-reasoning-graph schema state                       # packaged JSON Schema (also: schema patch)
+run.py refresh state.json                 # after a hand edit: validate, recheck quotes, rewrite the views
+run.py audit state.json                   # read-only: graph, quotes, and the claimed answer
+run.py mermaid state.json                 # emit Mermaid source
+run.py html state.json -o graph.html      # render a report; record already keeps state.html current
+run.py schema state                       # packaged JSON Schema (also: schema patch)
 ```
 
-Use the installed `reasoning-graph` CLI. In a repository checkout, developers may run `uv --project packages/reasoning-graph run reasoning-graph ...`.
+`run.py <command>` is short for `uv run "$REASONING_GRAPH_SKILL/scripts/run.py" <command>`, as `../SKILL.md` sets up.
 
 ## State
 

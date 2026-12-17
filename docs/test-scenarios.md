@@ -77,7 +77,7 @@ Score every run on the same sheet, whichever arm produced it:
 
 For reasoning-graph runs, also record from the final state:
 
-- the status line of `reasoning-graph audit` and the checks it fails
+- the status line of `run.py audit` and the checks it fails
 - number of nodes, edges, and `contradicts` edges
 
 ## Assets

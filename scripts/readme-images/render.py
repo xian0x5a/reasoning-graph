@@ -19,7 +19,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 EXAMPLE_DIR = SCRIPT_DIR / "example"
 IMAGES_DIR = REPO_ROOT / "docs" / "images"
-PACKAGE_DIR = REPO_ROOT / "packages" / "reasoning-graph"
+RUNNER = REPO_ROOT / "skills" / "reasoning-graph" / "scripts" / "run.py"
 
 GOAL = "Find why the pumping station went offline at 02:15"
 ANSWER_ID = "H2"
@@ -30,7 +30,7 @@ GRAPH_RENDER_TIMEOUT_MS = 30_000
 
 
 def reasoning_graph(*args: str, cwd: Path) -> None:
-    command = ["uv", "--project", str(PACKAGE_DIR), "run", "-q", "reasoning-graph", *args]
+    command = ["uv", "run", "-q", str(RUNNER), *args]
     subprocess.run(command, cwd=cwd, check=True)
 
 

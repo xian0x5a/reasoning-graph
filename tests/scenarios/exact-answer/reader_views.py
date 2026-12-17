@@ -1,6 +1,6 @@
 """Write the three views a reader checks an answer from, for the reader eval.
 
-    uv --project packages/reasoning-graph run python tests/scenarios/exact-answer/reader_views.py <item-dir>...
+    uv run python tests/scenarios/exact-answer/reader_views.py <item-dir>...
 
 For each item, from the last round of run `s55-loop-r1`, into <item-dir>/reader/views/:
 

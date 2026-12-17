@@ -69,7 +69,7 @@ Artifact location:
 - project artifact path only when useful or requested, e.g. `./docs/reasoning-graphs/<slug>.html`
 - ad hoc fallback only: `/tmp/reasoning-graph-<slug>-<timestamp>.html`
 
-`reasoning-graph html` uses Mermaid by default for better graph layout. `reasoning-graph html --offline` switches to deterministic inline SVG fallback for air-gapped/no-network contexts. Both modes keep the Mermaid source in a collapsible block under the graph. When the user or prompt asks for a reasoning graph, graph canvas, or an HTML report from this skill, the requested HTML output path must be generated from the validated state with `reasoning-graph html`. Custom self-contained SVG/HTML is allowed only as an additional artifact, or when the user explicitly asks for a bespoke non-helper report; do not replace the baseline graph/canvas report with a hand-written summary page.
+`run.py html` uses Mermaid by default for better graph layout. `run.py html --offline` switches to deterministic inline SVG fallback for air-gapped/no-network contexts. Both modes keep the Mermaid source in a collapsible block under the graph. When the user or prompt asks for a reasoning graph, graph canvas, or an HTML report from this skill, the requested HTML output path must be generated from the validated state with `run.py html`. Custom self-contained SVG/HTML is allowed only as an additional artifact, or when the user explicitly asks for a bespoke non-helper report; do not replace the baseline graph/canvas report with a hand-written summary page.
 
 For non-trivial HTML report generation, delegate presentation work to a low-thinking agent when possible. The solver should focus on the reasoning state; the renderer should consume `state.json` as source of truth and not solve again. If delegation is not available from the current context, write/validate `state.json` and clearly state that polished HTML rendering is a follow-up step for a low-thinking agent.
 
@@ -83,10 +83,10 @@ Recommended graph/HTML flow:
 
 1. Persist the graph/search state as JSON in the requested output path or durable artifact location; use `/tmp` only as an ad hoc fallback.
 2. Build/update the state with `record` as work progresses (`../SKILL.md`); each `record` refreshes `<state>.html` as a live view.
-3. Run `reasoning-graph audit state.json` and fix errors or explain remaining warnings.
-4. Generate the requested graph HTML path with `reasoning-graph html state.json -o <requested-output>.html`. The helper emits the baseline canvas report with explanation/audit graph views, node-detail popup modals, filterable detail cards, and a candidate focus dropdown. Use `--spacing relaxed|wide|compact|default` to compare Mermaid/offline spacing presets. Add `--offline` only when network/CDN use is disallowed.
+3. Run `run.py audit state.json` and fix errors or explain remaining warnings.
+4. Generate the requested graph HTML path with `run.py html state.json -o <requested-output>.html`. The helper emits the baseline canvas report with explanation/audit graph views, node-detail popup modals, filterable detail cards, and a candidate focus dropdown. Use `--spacing relaxed|wide|compact|default` to compare Mermaid/offline spacing presets. Add `--offline` only when network/CDN use is disallowed.
 5. If you also want a custom/polished summary page, save it separately as `<slug>-custom.html` or similar. Never use a custom summary page as the only artifact when graph/HTML output was requested.
-6. For separate graph sources, run `reasoning-graph mermaid state.json > <slug>.mmd`.
+6. For separate graph sources, run `run.py mermaid state.json > <slug>.mmd`.
 7. For polished presentation output, hand off `state.json`, optional `.mmd` files, optional style reference, and an extra output path to a low-thinking rendering agent. The renderer may design freely, but it must preserve the source-of-truth state and must not invent reasoning.
 10. If network/external dependencies are disallowed, produce self-contained HTML/SVG or provide the `.mmd` plus a plain Markdown fallback.
 
@@ -183,6 +183,6 @@ HTML report design guidance:
 - Use a small explanation view for the main story when the full graph is dense; use the full audit graph as an inspectable canvas.
 - Keep graph labels compact as described above; route full observation text to filterable detail cards and modal popups.
 - Do not add a separate observations/constraints section if the node details list already covers observations and constraints with sources.
-- Use `reasoning-graph html --spacing relaxed|wide|compact|default` when dense graphs look compressed; compare against default spacing first.
-- Use `reasoning-graph html --offline` when generated HTML must not require network access. Keep Mermaid source as source/fallback text in offline mode, not as a CDN runtime dependency.
+- Use `run.py html --spacing relaxed|wide|compact|default` when dense graphs look compressed; compare against default spacing first.
+- Use `run.py html --offline` when generated HTML must not require network access. Keep Mermaid source as source/fallback text in offline mode, not as a CDN runtime dependency.
 - If using a full SVG graph fallback, add pan/zoom controls or viewBox-based pointer navigation.

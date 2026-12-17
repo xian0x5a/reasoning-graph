@@ -1,0 +1,20 @@
+[build-system]
+# uv_build, unlike setuptools, writes no egg-info into the source tree on an editable
+# install, so the installed skill dir stays untouched when scripts/run.py runs it.
+# `<1` keeps uv's bundled backend in range for every 0.x uv, so no build fetches it.
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[project]
+name = "reasoning-graph"
+version = "0.5.0"
+description = "Reasoning graph CLI and helper library"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema>=4.23",
+]
+
+[project.scripts]
+reasoning-graph = "reasoning_graph.cli:main"
