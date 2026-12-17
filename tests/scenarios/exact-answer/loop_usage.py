@@ -22,9 +22,9 @@ from run_loop import ARM_KEPT_FILES, transcript_events
 
 STATE_FILE = "state.json"
 HAND_EDIT_TOOLS = re.compile(r"\b(python3?|sed|jq|perl|cp|mv)\b")
-# Agents call the CLI through the skill runner (`uv run <skill-dir>/scripts/run.py record ...`);
-# transcripts from before the CLI shipped inside the skill call `reasoning-graph record ...`.
-CLI_PREFIX = r"(?:\breasoning-graph|(?:reasoning-graph|REASONING_GRAPH_SKILL)/scripts/run\.py[\"']?)\s+"
+# Agents call the CLI through the skill runner: `uv run <skill-dir>/scripts/run.py record ...`.
+# The skill-dir name pins it to this skill, since other skills ship a scripts/run.py too.
+CLI_PREFIX = r"(?:reasoning-graph|REASONING_GRAPH_SKILL)/scripts/run\.py[\"']?\s+"
 RENDER_COMMAND = re.compile(CLI_PREFIX + r"(html|mermaid)\b")
 RECORD_COMMAND = re.compile(CLI_PREFIX + r"record\b")
 CLI_COMMAND = re.compile(CLI_PREFIX + r"([a-z-]+)")
