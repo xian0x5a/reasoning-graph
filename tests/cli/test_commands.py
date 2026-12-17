@@ -38,17 +38,25 @@ def truth_cost(state: dict[str, Any], node_id: str) -> float:
 
 
 class ReasoningGraphCliBasicTests(unittest.TestCase):
-    def test_repository_layout_keeps_skill_docs_only_and_package_separate(self) -> None:
-        self.assertTrue((PACKAGE_ROOT / "pyproject.toml").is_file())
-        self.assertTrue((PACKAGE_ROOT / "src" / "reasoning_graph").is_dir())
-        self.assertTrue((REPO_ROOT / "tests" / "cli").is_dir())
+    def test_repository_layout_bundles_cli_in_skill_and_keeps_dev_files_at_root(self) -> None:
         skill_root = REPO_ROOT / "skills" / "reasoning-graph"
         self.assertTrue((skill_root / "SKILL.md").is_file())
         self.assertTrue((skill_root / "docs").is_dir())
-        self.assertFalse((skill_root / "src").exists())
-        self.assertFalse((skill_root / "pyproject.toml").exists())
-        self.assertFalse((skill_root / "uv.lock").exists())
-        self.assertFalse((skill_root / "bin").exists())
+        self.assertTrue((skill_root / "scripts" / "run.py").is_file())
+        self.assertTrue((PACKAGE_ROOT / "pyproject.toml").is_file())
+        self.assertTrue((PACKAGE_ROOT / "src" / "reasoning_graph").is_dir())
+
+        forbidden_names = {"tests", "uv.lock", ".venv"}
+        found_forbidden = [
+            path.relative_to(skill_root).as_posix()
+            for path in skill_root.rglob("*")
+            if path.name in forbidden_names
+        ]
+        self.assertEqual(found_forbidden, [])
+
+        self.assertTrue((REPO_ROOT / "tests" / "cli").is_dir())
+        self.assertTrue((REPO_ROOT / "pyproject.toml").is_file())
+        self.assertTrue((REPO_ROOT / "uv.lock").is_file())
 
     def run_cli(self, *args: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
